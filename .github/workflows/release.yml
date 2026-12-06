@@ -26,6 +26,13 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
+      - name: Cache Robolectric runtime
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-m2-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-m2-
+
       - name: Setup Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
