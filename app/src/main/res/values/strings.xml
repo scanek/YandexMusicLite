@@ -312,8 +312,11 @@
     <string name="search_artist_single">Исполнитель</string>
     <string name="search_cancel">Отмена</string>
     <string name="search_nothing_found">Ничего не нашлось</string>
+    <string name="radio_title">Яндекс Радио</string>
     <string name="radio_on_air">В ЭФИРЕ</string>
     <string name="radio_favorites">Избранные</string>
+    <string name="radio_search_hint">Поиск станции…</string>
+    <string name="radio_refresh">Обновить</string>
     <string name="radio_all_stations">Все станции</string>
     <string name="car_label">В АВТО</string>
     <string name="car_next">Далее</string>
@@ -407,6 +410,7 @@
     <string name="tab_music">Музыка</string>
     <string name="tab_radio">Радио</string>
     <string name="tab_car">В авто</string>
+    <string name="radio_live_frequency">Прямой эфир • %1$s</string>
     <string name="search_nothing_found_hint">Попробуйте написать иначе или короче.</string>
     <string name="notification_unlike">Убрать из «Мне нравится»</string>
     <string name="notification_station_favorite">Станцию в избранное</string>
@@ -985,9 +989,4 @@
     <string name="settings_storage_path_no_space">На этом накопителе нет свободного места</string>
     <string name="settings_storage_grant_all_files">Разрешить доступ к файлам</string>
     <string name="settings_storage_candidates">Найденные тома:</string>
-    <string name="radio_yandex_title">Яндекс Радио</string>
-    <string name="radio_yandex_badge">ЯНДЕКС РАДИО</string>
-    <string name="radio_search_hint">Поиск: жанр, настроение, эпоха…</string>
-    <string name="radio_empty_search">Станции по вашему запросу не найдены</string>
-    <string name="radio_refresh">Обновить станции</string>
 </resources>

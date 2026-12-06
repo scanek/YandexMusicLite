@@ -24,6 +24,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -1103,13 +1104,18 @@ private class TrackMediaItemFactory(
             }
         }
         val mediaMetadata = metadata.build()
-        return MediaItem.Builder()
+        val builder = MediaItem.Builder()
             .setMediaId(trackId)
-            // The key of its downloads: a link that runs out mid-track is renewed for this track (LinkRenewal)
-            .setCustomCacheKey(trackId)
             .setUri(uri)
             .setMediaMetadata(mediaMetadata)
-            .build()
+        if (!trackId.startsWith("radio_")) {
+            // The key of its downloads: a link that runs out mid-track is renewed for this track (LinkRenewal)
+            builder.setCustomCacheKey(trackId)
+        }
+        if (uri.contains(".m3u8", ignoreCase = true)) {
+            builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+        }
+        return builder.build()
     }
 
     private suspend fun localArtwork(coverUrl: String?): ByteArray? = withContext(Dispatchers.IO) {

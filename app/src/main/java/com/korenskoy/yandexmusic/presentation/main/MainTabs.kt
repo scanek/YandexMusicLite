@@ -287,33 +287,26 @@ internal fun RadioTab(viewModel: MainViewModel, radioVm: RadioViewModel, now: No
     val stations by radioVm.stations.collectAsStateWithLifecycle()
     val isLoading by radioVm.isLoading.collectAsStateWithLifecycle()
     val favoriteStationIds by radioVm.favoriteStationIds.collectAsStateWithLifecycle()
-    val currentStation by viewModel.currentRadioStation.collectAsStateWithLifecycle()
     var selectedCategory by rememberSaveable { mutableStateOf(RadioCategory.ALL) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val filtered = remember(stations, favoriteStationIds, selectedCategory, searchQuery) {
-        val q = searchQuery.trim().lowercase()
+        val query = searchQuery.trim()
         stations.filter { station ->
-            val matchesCategory = when (selectedCategory) {
-                RadioCategory.ALL -> true
-                RadioCategory.FAVORITES -> station.id in favoriteStationIds
-                RadioCategory.RECOMMENDED -> station.isRecommended
-                else -> station.category == selectedCategory
-            }
-            val matchesQuery = q.isEmpty() || station.name.lowercase().contains(q) || station.subtitle.lowercase().contains(q)
+            val matchesCategory = selectedCategory == RadioCategory.ALL ||
+                (selectedCategory == RadioCategory.FAVORITES && station.id in favoriteStationIds) ||
+                station.category == selectedCategory
+            val matchesQuery = query.isEmpty() ||
+                station.name.contains(query, ignoreCase = true) ||
+                station.frequency.contains(query, ignoreCase = true)
             matchesCategory && matchesQuery
         }
-    }
-    val onAirId = currentStation?.id?.takeIf { now.source == PlaylistSource.RADIO }
-    val trackLine = now.track?.takeIf { now.source == PlaylistSource.RADIO }?.let { t ->
-        val artists = t.artists.joinToString(", ") { it.name.orEmpty() }
-        if (artists.isNotBlank()) "${t.title} — $artists" else t.title
     }
     RadioScreen(
         stations = filtered,
         allStations = stations,
         selectedCategory = selectedCategory,
         onCategorySelect = { selectedCategory = it },
-        currentStationId = onAirId,
+        currentStationId = now.track?.takeIf { it.isRadio }?.idString?.removePrefix("radio_"),
         isPlaying = now.isPlaying,
         favoriteStationIds = favoriteStationIds,
         onStationClick = { radioVm.play(it) },
@@ -323,8 +316,7 @@ internal fun RadioTab(viewModel: MainViewModel, radioVm: RadioViewModel, now: No
         searchQuery = searchQuery,
         onSearchQueryChange = { searchQuery = it },
         isLoading = isLoading,
-        onRefresh = { radioVm.refresh() },
-        currentTrackLine = trackLine
+        onRefresh = { radioVm.refresh() }
     )
 }
 
@@ -371,8 +363,7 @@ internal fun CarTab(
     val repeatMode by viewModel.repeatMode.collectAsStateWithLifecycle()
     val stations by radioVm.stations.collectAsStateWithLifecycle()
     val favouriteStations by radioVm.favoriteStationIds.collectAsStateWithLifecycle()
-    val currentStation by viewModel.currentRadioStation.collectAsStateWithLifecycle()
-    val onAir = currentStation?.id?.takeIf { now.source == PlaylistSource.RADIO }
+    val onAir = now.track?.takeIf { it.isRadio }?.idString?.removePrefix("radio_")
     val radio = remember(stations, favouriteStations, onAir) {
         CarRadio(stations, favouriteStations, onAir, onPlay = radioVm::play, onToggleFavourite = radioVm::toggleFavorite)
     }
@@ -414,7 +405,7 @@ internal fun CarTab(
         onSeek = { viewModel.seekTo(it) },
         upcoming = upcoming,
         // The wave with nothing fetched yet ahead: placeholders keep the row's place
-        upcomingLoading = now.source.isWaveStream && track != null && !track.isRadio && upcoming.isEmpty(),
+        upcomingLoading = now.source == PlaylistSource.VIBE && track != null && !track.isRadio && upcoming.isEmpty(),
         onUpcomingClick = { viewModel.playTrack(it.idString, queue, source = null, byUser = false) },
         source = now.source,
         isBuffering = now.isBuffering,

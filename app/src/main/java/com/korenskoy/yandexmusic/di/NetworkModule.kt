@@ -1,6 +1,7 @@
 package com.korenskoy.yandexmusic.di
 
 import com.korenskoy.yandexmusic.data.network.YandexMusicApi
+import com.korenskoy.yandexmusic.data.network.YandexRadioApi
 import android.content.Context
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import com.korenskoy.yandexmusic.BuildConfig
@@ -88,5 +89,18 @@ object NetworkModule {
     @Singleton
     fun provideYandexMusicApi(retrofit: Retrofit): YandexMusicApi {
         return retrofit.create(YandexMusicApi::class.java)
+    }
+
+
+    @Provides
+    @Singleton
+    fun provideYandexRadioApi(okHttpClient: OkHttpClient, json: Json): YandexRadioApi {
+        val contentType = "application/json".toMediaType()
+        return Retrofit.Builder()
+            .baseUrl(YandexRadioApi.BASE_URL)
+            .client(okHttpClient)
+            .addConverterFactory(json.asConverterFactory(contentType))
+            .build()
+            .create(YandexRadioApi::class.java)
     }
 }

@@ -51,7 +51,7 @@ data class AccountStatusResponseDto(
             else -> directUid.toString()
         }
     val displayUserName: String
-        get() = account?.displayUserName ?: if (uidString.isNotEmpty()) "UID: $uidString" else "РЇРЅРґРµРєСЃ РђРєРєР°СѓРЅС‚"
+        get() = account?.displayUserName ?: if (uidString.isNotEmpty()) "UID: $uidString" else "Яндекс Аккаунт"
 
     val avatarUrl: String?
         get() = account?.avatarUrl ?: defaultAvatarId?.takeIf { it.isNotBlank() && it != "0/0-0" }?.let {
@@ -89,7 +89,7 @@ data class AccountDto(
             val combinedName = listOfNotNull(firstName, secondName).joinToString(" ").trim()
             if (combinedName.isNotBlank()) return combinedName
             if (!login.isNullOrBlank()) return login
-            return if (uidString.isNotEmpty()) "UID: $uidString" else "РЇРЅРґРµРєСЃ РђРєРєР°СѓРЅС‚"
+            return if (uidString.isNotEmpty()) "UID: $uidString" else "Яндекс Аккаунт"
         }
 
     val avatarId: String?
@@ -164,7 +164,7 @@ data class TrackDetailsDto(
         get() = (albums.firstOrNull()?.id as? JsonPrimitive)?.content
 }
 
-/** A track's credits: lines like "РСЃРїРѕР»РЅРёС‚РµР»СЊ вЂ” РљРёРЅРѕ", "РСЃРїРѕР»СЊР·РѕРІР°РЅРёРµ РР вЂ” РўСЂРµРє РїРѕР»РЅРѕСЃС‚СЊСЋ СЃРѕР·РґР°РЅ СЃ РёСЃРїРѕР»СЊР·РѕРІР°РЅРёРµРј РР". */
+/** A track's credits: lines like "Исполнитель — Кино", "Использование ИИ — Трек полностью создан с использованием ИИ". */
 @Serializable
 data class LyricsInfoDto(
     @SerialName("hasAvailableTextLyrics") val hasAvailableTextLyrics: Boolean? = null,
@@ -382,14 +382,14 @@ data class DownloadInfoResponseDto(
 
 @Serializable
 data class SearchResponseDto(
-    /** What the service thinks was meant: a track, an artist, an albumвЂ¦ */
+    /** What the service thinks was meant: a track, an artist, an album… */
     @SerialName("best") val best: SearchBestDto? = null,
     @SerialName("tracks") val tracks: SearchTracksResultDto? = null,
     @SerialName("artists") val artists: SearchArtistsResultDto? = null,
     @SerialName("albums") val albums: SearchAlbumsResultDto? = null
 )
 
-/** The best result of a search: [type] tells what [result] is ("track", "artist", "album", вЂ¦). */
+/** The best result of a search: [type] tells what [result] is ("track", "artist", "album", …). */
 @Serializable
 data class SearchBestDto(
     @SerialName("type") val type: String? = null,
@@ -434,48 +434,6 @@ data class RotorSettingsDto(
 data class RotorSequenceItemDto(
     @SerialName("track") val track: TrackDetailsDto? = null,
     @SerialName("liked") val liked: Boolean? = null
-)
-
-@Serializable
-data class RotorStationIdDto(
-    @SerialName("type") val type: String = "",
-    @SerialName("tag") val tag: String = ""
-)
-
-@Serializable
-data class RotorStationIconDto(
-    @SerialName("backgroundColor") val backgroundColor: String? = null,
-    @SerialName("imageUrl") val imageUrl: String? = null
-)
-
-@Serializable
-data class RotorStationMetaDto(
-    @SerialName("id") val id: RotorStationIdDto? = null,
-    @SerialName("name") val name: String? = null,
-    @SerialName("icon") val icon: RotorStationIconDto? = null,
-    @SerialName("fullImageUrl") val fullImageUrl: String? = null,
-    @SerialName("idForFrom") val idForFrom: String? = null
-)
-
-@Serializable
-data class RotorStationDataDto(
-    @SerialName("title") val title: String? = null,
-    @SerialName("description") val description: String? = null,
-    @SerialName("imageUri") val imageUri: String? = null
-)
-
-@Serializable
-data class RotorStationEntryDto(
-    @SerialName("station") val station: RotorStationMetaDto? = null,
-    @SerialName("data") val data: RotorStationDataDto? = null,
-    @SerialName("rupTitle") val rupTitle: String? = null,
-    @SerialName("rupDescription") val rupDescription: String? = null
-)
-
-@Serializable
-data class RotorDashboardDto(
-    @SerialName("dashboardId") val dashboardId: String? = null,
-    @SerialName("stations") val stations: List<RotorStationEntryDto> = emptyList()
 )
 
 @Serializable

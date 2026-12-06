@@ -218,16 +218,6 @@ interface YandexMusicApi {
         @retrofit2.http.Field("track-ids") trackIds: String
     ): ResponseWrapper<kotlinx.serialization.json.JsonElement>
 
-    @GET("rotor/stations/list")
-    suspend fun getRotorStationsList(
-        @retrofit2.http.Query("language") language: String = "ru"
-    ): ResponseWrapper<List<com.korenskoy.yandexmusic.data.dto.RotorStationEntryDto>>
-
-    @GET("rotor/stations/dashboard")
-    suspend fun getRotorStationsDashboard(
-        @retrofit2.http.Query("language") language: String = "ru"
-    ): ResponseWrapper<com.korenskoy.yandexmusic.data.dto.RotorDashboardDto>
-
     /** Tracks of a rotor station: "user:onyourwave" (My Wave) or "track:<id>" (a wave by a track). */
     @GET("rotor/station/{station}/tracks")
     suspend fun getStationTracks(

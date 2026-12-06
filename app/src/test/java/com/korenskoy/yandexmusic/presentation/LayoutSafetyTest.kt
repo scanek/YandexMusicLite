@@ -156,10 +156,13 @@ class LayoutSafetyTest {
     }
 
     @Test
-    fun testYandexRadioUsesRotorStations() {
+    fun testYandexRadioUsesOfficialApiAndLiveStreams() {
+        val apiFile = File(sourceDir, "data/network/YandexRadioApi.kt").readText()
+        assertTrue("YandexRadioApi must use official radio.api.music.yandex.net host",
+            apiFile.contains("https://radio.api.music.yandex.net/"))
         val controllerFile = File(sourceDir, "data/player/PlaybackController.kt").readText()
-        assertTrue("PlaybackController must route radio stations through Rotor wave queue",
-            controllerFile.contains("wave.switchTo(station.id)"))
+        assertTrue("PlaybackController must resolve Yandex Radio HLS streams",
+            controllerFile.contains("radioRepository.resolveStreamUrl(station)"))
         org.junit.Assert.assertFalse("PlaybackController must not hardcode old package name in resource uri",
             controllerFile.contains("android.resource://com.korenskoy.yandexmusic/"))
     }
@@ -384,7 +387,7 @@ class LayoutSafetyTest {
 
         val buildGradle = File("build.gradle.kts").readText()
         assertTrue("build.gradle.kts must be versionCode 69",
-            buildGradle.contains("versionCode = 69"))
+            buildGradle.contains("versionCode = 70"))
         assertTrue("build.gradle.kts must be versionName 1.18.0",
             buildGradle.contains("versionName = \"1.18.0\""))
     }

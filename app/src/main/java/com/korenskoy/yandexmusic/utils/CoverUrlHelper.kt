@@ -45,7 +45,10 @@ fun String?.toCoverUrl(size: CoverSize): String? {
     if (startsWith("android.resource://")) {
         return if (contains("com.korenskoy.yandexmusic")) replace("com.korenskoy.yandexmusic", BuildConfig.APPLICATION_ID) else this
     }
-    if (!contains("%%")) return this
+    if (isBlank() || startsWith("/")) return this
+    if (!contains("%%")) {
+        return if (!startsWith("http://") && !startsWith("https://") && !contains("://") && startsWith("avatars")) "https://$this" else this
+    }
     return (if (startsWith("http")) this else "https://$this").replace("%%", size.spec)
 }
 

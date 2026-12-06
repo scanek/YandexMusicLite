@@ -9,12 +9,10 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.korenskoy.yandexmusic.data.dto.RotorStationEntryDto
-import com.korenskoy.yandexmusic.data.network.YandexMusicApi
+import com.korenskoy.yandexmusic.data.dto.YandexRadioStationDto
+import com.korenskoy.yandexmusic.data.network.YandexRadioApi
 import com.korenskoy.yandexmusic.domain.model.RadioCategory
 import com.korenskoy.yandexmusic.domain.model.RadioStation
-import com.korenskoy.yandexmusic.utils.CoverSize
-import com.korenskoy.yandexmusic.utils.toCoverUrl
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +27,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import retrofit2.HttpException
 import java.io.File
 import java.io.IOException
 import javax.inject.Inject
@@ -39,14 +38,14 @@ private val Context.radioDataStore: DataStore<Preferences> by preferencesDataSto
 @Singleton
 class RadioRepository @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val api: YandexMusicApi?,
+    private val api: YandexRadioApi?,
     private val json: Json
 ) {
     constructor(context: Context) : this(context, null, Json { ignoreUnknownKeys = true })
 
     private val favoritesKey = stringSetPreferencesKey("favorite_station_ids")
     private val lastKey = stringPreferencesKey("last_station_id")
-    private val cacheFile: File get() = File(context.filesDir, CACHE_FILE_NAME)
+    private val cacheFile: File by lazy { File(context.filesDir, CACHE_FILE_NAME) }
 
     private val _stations = MutableStateFlow(loadCachedOrBuiltin())
     val stations: StateFlow<List<RadioStation>> = _stations.asStateFlow()
@@ -57,7 +56,6 @@ class RadioRepository @Inject constructor(
     private val _loadFailed = MutableStateFlow(false)
     val loadFailed: StateFlow<Boolean> = _loadFailed.asStateFlow()
 
-    /** The station that played last: «Радио» in the car starts it again. */
     val lastStationId: Flow<String?> = context.radioDataStore.data
         .catch { exception -> if (exception is IOException) emit(emptyPreferences()) else throw exception }
         .map { prefs -> prefs[lastKey] }
@@ -72,14 +70,11 @@ class RadioRepository @Inject constructor(
         }
         .map { prefs -> prefs[favoritesKey] ?: emptySet() }
 
-    /**
-     * Current station list: cached/API stations if fetched, otherwise curated Yandex Radio fallback stations.
-     */
     fun getBuiltinStations(): List<RadioStation> = _stations.value.ifEmpty { curatedStations() }
 
     /**
-     * Fetches personalized dashboard recommendations + the full Yandex Radio Rotor catalog.
-     * Operates strictly over Yandex Music API endpoints (whitelist-friendly, high quality).
+     * Fetches personalized & full live FM/online station catalog from Yandex Radio
+     * (radio.api.music.yandex.net / radio.yandex.ru).
      */
     suspend fun refreshStations() {
         val remote = api ?: return
@@ -89,15 +84,15 @@ class RadioRepository @Inject constructor(
         try {
             val merged = withContext(Dispatchers.IO) {
                 coroutineScope {
-                    val dashboardDeferred = async { runCatching { remote.getRotorStationsDashboard().result?.stations.orEmpty() }.getOrNull() }
-                    val listDeferred = async { runCatching { remote.getRotorStationsList().result.orEmpty() }.getOrNull() }
-                    val dashboard = dashboardDeferred.await()
-                    val all = listDeferred.await()
-                    if (dashboard == null && all == null) {
-                        null
-                    } else {
-                        mergeStations(dashboard.orEmpty(), all.orEmpty())
+                    val forYouDeferred = async {
+                        runCatching { remote.getBlocksForYou().block?.stations.orEmpty() }.getOrNull()
                     }
+                    val allDeferred = async {
+                        runCatching { fetchAllPages(remote) }.getOrNull()
+                    }
+                    val forYou = forYouDeferred.await()
+                    val all = allDeferred.await()
+                    if (forYou == null && all == null) null else mergeStations(forYou.orEmpty(), all.orEmpty())
                 }
             }
             if (!merged.isNullOrEmpty()) {
@@ -109,10 +104,69 @@ class RadioRepository @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
-            Log.w(TAG, "Failed to refresh Yandex Radio stations", e)
+            Log.w(TAG, "Failed to refresh Yandex Radio catalog", e)
             _loadFailed.value = true
         } finally {
             _isLoading.value = false
+        }
+    }
+
+    private suspend fun fetchAllPages(remote: YandexRadioApi): List<YandexRadioStationDto> {
+        val collected = ArrayList<YandexRadioStationDto>(320)
+        var continueFrom: String? = null
+        var pages = 0
+        while (pages < MAX_PAGES) {
+            val page = remote.getStations(limit = PAGE_LIMIT, continueFrom = continueFrom)
+            collected += page.stations
+            pages++
+            val next = page.continueFrom
+            if (!page.hasNext || next.isNullOrBlank() || next == continueFrom) break
+            continueFrom = next
+        }
+        return collected
+    }
+
+    /**
+     * Resolves a fresh signed HTTPS HLS (.m3u8) stream URL from Yandex Radio for [station].
+     */
+    suspend fun resolveStreamUrl(station: RadioStation): String? {
+        val remote = api ?: return station.streamUrl.takeIf { it.startsWith("https://") }
+        val initialStream = station.streamSlug.ifBlank {
+            runCatching { remote.getStation(station.id) }.getOrNull()?.let(::pickDefaultStream)?.slug.orEmpty()
+        }
+        if (initialStream.isNotBlank()) {
+            val firstTry = runCatching { remote.getStreamUrl(station.id, initialStream).url }
+            val url = firstTry.getOrNull()
+            if (!url.isNullOrBlank() && url.startsWith("https://")) return url
+            val err = firstTry.exceptionOrNull()
+            if (err != null && err !is HttpException) {
+                Log.w(TAG, "Stream url request error for ${station.id}/$initialStream", err)
+            }
+        }
+        val refreshedSlug = runCatching {
+            remote.getStation(station.id).let(::pickDefaultStream)?.slug
+        }.getOrNull().orEmpty()
+        if (refreshedSlug.isNotBlank() && refreshedSlug != initialStream) {
+            val retryUrl = runCatching { remote.getStreamUrl(station.id, refreshedSlug).url }.getOrNull()
+            if (!retryUrl.isNullOrBlank() && retryUrl.startsWith("https://")) return retryUrl
+        }
+        return station.streamUrl.takeIf { it.startsWith("https://") }
+    }
+
+    /** Returns "Artist — Title" currently on air when supported by the station stream. */
+    suspend fun fetchNowPlaying(station: RadioStation): String? {
+        val remote = api ?: return null
+        if (!station.supportsRecentlyPlayed || station.streamShortSlug.isBlank()) return null
+        val recent = runCatching {
+            remote.getRecentlyPlayed(station.id, station.streamShortSlug)
+        }.getOrNull()?.tracks.orEmpty()
+        val track = recent.firstOrNull()?.track ?: return null
+        val artist = track.artist?.trim().orEmpty()
+        val title = track.title?.trim().orEmpty()
+        return when {
+            artist.isNotEmpty() && title.isNotEmpty() -> "$artist — $title"
+            title.isNotEmpty() -> title
+            else -> null
         }
     }
 
@@ -150,117 +204,172 @@ class RadioRepository @Inject constructor(
             val tmp = File(context.filesDir, "$CACHE_FILE_NAME.tmp")
             tmp.writeText(json.encodeToString(ListSerializer(RadioStation.serializer()), list))
             if (!tmp.renameTo(cacheFile)) {
-                tmp.copyTo(cacheFile, overwrite = true)
+                cacheFile.writeText(tmp.readText())
                 tmp.delete()
             }
-        }.onFailure { Log.w(TAG, "Could not cache Yandex Radio stations", it) }
+        }
     }
 
     internal fun mergeStations(
-        dashboard: List<RotorStationEntryDto>,
-        all: List<RotorStationEntryDto>
+        forYou: List<YandexRadioStationDto>,
+        all: List<YandexRadioStationDto>
     ): List<RadioStation> {
-        val byId = LinkedHashMap<String, RadioStation>()
-        for (entry in dashboard) {
-            mapDto(entry, recommended = true)?.let { byId.putIfAbsent(it.id, it) }
+        val curatedById = curatedStations().associateBy { it.id }
+        val seen = LinkedHashMap<String, RadioStation>()
+        for (dto in forYou) {
+            mapDto(dto, curatedById[dto.slug])?.let { seen.putIfAbsent(it.id, it) }
         }
-        val recommendedIds = byId.keys.toSet()
-        for (entry in all) {
-            val mapped = mapDto(entry, recommended = false) ?: continue
-            val existing = byId[mapped.id]
-            if (existing == null) {
-                byId[mapped.id] = mapped
-            } else if (existing.subtitle.isBlank() && mapped.subtitle.isNotBlank()) {
-                byId[mapped.id] = existing.copy(subtitle = mapped.subtitle)
-            }
+        val sortedAll = all.sortedByDescending { it.listeners?.count ?: 0 }
+        for (dto in sortedAll) {
+            mapDto(dto, curatedById[dto.slug])?.let { seen.putIfAbsent(it.id, it) }
         }
-        // Keep curated fallback stations available at top-level if API returned partial data
-        for (fallback in curatedStations()) {
-            val existing = byId[fallback.id]
-            if (existing == null) {
-                byId[fallback.id] = fallback
-            } else if (existing.id in recommendedIds && !existing.isRecommended) {
-                byId[fallback.id] = existing.copy(isRecommended = true)
-            }
-        }
-        return byId.values.toList()
+        if (seen.isEmpty()) return curatedStations()
+        return seen.values.toList()
     }
 
-    internal fun mapDto(entry: RotorStationEntryDto, recommended: Boolean): RadioStation? {
-        val meta = entry.station ?: return null
-        val idDto = meta.id ?: return null
-        if (idDto.type.isBlank() || idDto.tag.isBlank()) return null
-        val rotorId = "${idDto.type}:${idDto.tag}"
-        val name = meta.name?.takeIf { it.isNotBlank() } ?: entry.data?.title?.takeIf { it.isNotBlank() } ?: return null
-        val category = RadioCategory.fromRotorType(idDto.type)
-        val rawDesc = entry.data?.description?.takeIf { it.isNotBlank() }
-            ?: entry.rupDescription?.takeIf { it.isNotBlank() }
-            ?: category.title
-        val rawLogo = meta.icon?.imageUrl ?: entry.data?.imageUri ?: meta.fullImageUrl
-        val logoUrl = formatImageUrl(rawLogo)
-        val (startColor, endColor) = gradientFromHex(meta.icon?.backgroundColor)
+    internal fun mapDto(dto: YandexRadioStationDto, fallback: RadioStation? = null): RadioStation? {
+        val slug = dto.slug.trim()
+        val name = dto.name.trim()
+        if (slug.isBlank() || name.isBlank()) return null
+
+        val stream = pickDefaultStream(dto)
+        val streamSlug = stream?.slug?.takeIf { it.isNotBlank() } ?: fallback?.streamSlug.orEmpty()
+        val shortSlug = stream?.shortSlug?.takeIf { it.isNotBlank() } ?: fallback?.streamShortSlug.orEmpty()
+        if (streamSlug.isBlank()) return null
+
+        val rawLogo = dto.cardInfo?.logo ?: stream?.logo ?: fallback?.logoUrl.orEmpty()
+        val logoUrl = normalizeLogoUrl(rawLogo)
+        val colorHex = dto.cardInfo?.logoBackgroundColor ?: dto.cardInfo?.themeColor ?: stream?.logoBackgroundColor
+        val startColor = parseColorLong(colorHex) ?: fallback?.brandColorStart ?: 0xFF282D3C
+        val endColor = darkenColor(startColor)
+
+        val genreSlugs = dto.genres.map { it.slug }
+        val category = if (genreSlugs.isNotEmpty()) {
+            RadioCategory.fromGenres(genreSlugs)
+        } else {
+            fallback?.category ?: RadioCategory.POPULAR
+        }
+
+        val freq = stream?.frequencyLabel ?: fallback?.frequency ?: "Online"
+        val supportsRecent = "recently-played" in dto.availableFeatures ||
+            "recently-played" in (stream?.availableFeatures ?: emptyList()) ||
+            (fallback?.supportsRecentlyPlayed == true)
+
         return RadioStation(
-            id = rotorId,
+            id = slug,
             name = name,
-            subtitle = rawDesc,
+            frequency = freq,
+            streamUrl = fallback?.streamUrl.orEmpty(),
             logoUrl = logoUrl,
             category = category,
-            stationType = idDto.type,
-            isRecommended = recommended,
+            format = "HLS AAC",
+            loudness = fallback?.loudness,
             brandColorStart = startColor,
-            brandColorEnd = endColor
+            brandColorEnd = endColor,
+            streamSlug = streamSlug,
+            streamShortSlug = shortSlug,
+            listenersCount = dto.listeners?.count ?: fallback?.listenersCount ?: 0,
+            supportsRecentlyPlayed = supportsRecent
         )
     }
 
+    private fun pickDefaultStream(dto: YandexRadioStationDto) =
+        dto.streams.firstOrNull { it.slug == dto.userDefaultStreamSlug } ?: dto.streams.firstOrNull()
+
     companion object {
         private const val TAG = "RadioRepository"
-        private const val CACHE_FILE_NAME = "yandex_radio_stations.json"
+        private const val CACHE_FILE_NAME = "yandex_radio_cache_v2.json"
+        private const val MAX_PAGES = 8
+        private const val PAGE_LIMIT = 100
 
-        internal fun formatImageUrl(raw: String?): String {
-            if (raw.isNullOrBlank()) return ""
-            val resolved = raw.toCoverUrl(CoverSize.Medium) ?: return ""
-            return if (resolved.startsWith("http")) resolved else "https://$resolved"
-        }
-
-        internal fun gradientFromHex(hex: String?): Pair<Long, Long> {
-            val clean = hex?.trim()?.removePrefix("#")
-            val rgb = clean?.toLongOrNull(16)
-            if (rgb == null || clean.length != 6) {
-                return 0xFF2B3242L to 0xFF171A22L
+        fun normalizeLogoUrl(raw: String?): String {
+            val trimmed = raw?.trim().orEmpty()
+            if (trimmed.isEmpty()) return ""
+            val withScheme = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+                trimmed
+            } else {
+                "https://${trimmed.removePrefix("//")}"
             }
-            val start = 0xFF000000L or rgb
-            val r = (((rgb ushr 16) and 0xFF) * 0.45).toLong().coerceIn(0, 255)
-            val g = (((rgb ushr 8) and 0xFF) * 0.45).toLong().coerceIn(0, 255)
-            val b = ((rgb and 0xFF) * 0.45).toLong().coerceIn(0, 255)
-            val end = 0xFF000000L or (r shl 16) or (g shl 8) or b
-            return start to end
+            return withScheme.replace("%%", "400x400")
         }
 
+        internal fun parseColorLong(hex: String?): Long? {
+            val clean = hex?.trim()?.removePrefix("#") ?: return null
+            if (clean.length != 6) return null
+            val rgb = clean.toLongOrNull(16) ?: return null
+            return 0xFF000000L or rgb
+        }
+
+        internal fun darkenColor(argb: Long): Long {
+            val r = (((argb ushr 16) and 0xFF) * 0.55f).toLong().coerceIn(0L, 255L)
+            val g = (((argb ushr 8) and 0xFF) * 0.55f).toLong().coerceIn(0L, 255L)
+            val b = ((argb and 0xFF) * 0.55f).toLong().coerceIn(0L, 255L)
+            return 0xFF000000L or (r shl 16) or (g shl 8) or b
+        }
+
+        private fun st(
+            slug: String,
+            name: String,
+            frequency: String,
+            streamSlug: String,
+            shortSlug: String,
+            logoUrl: String,
+            category: RadioCategory,
+            color: Long,
+            recent: Boolean = true
+        ) = RadioStation(
+            id = slug,
+            name = name,
+            frequency = frequency,
+            streamUrl = "",
+            logoUrl = logoUrl,
+            category = category,
+            format = "HLS AAC",
+            brandColorStart = color,
+            brandColorEnd = darkenColor(color),
+            streamSlug = streamSlug,
+            streamShortSlug = shortSlug,
+            supportsRecentlyPlayed = recent
+        )
+
+        /**
+         * Built-in curated stations matching live radio.yandex.ru (radio.api.music.yandex.net/radio/v1/stations)
+         * so playback, voice search and FM dial work immediately before/without a catalog refresh.
+         */
         fun curatedStations(): List<RadioStation> = listOf(
-            RadioStation("genre:pop", "Поп", "Главные поп-хиты", category = RadioCategory.GENRES, isRecommended = true, brandColorStart = 0xFFFF6665, brandColorEnd = 0xFF732E2D),
-            RadioStation("genre:rusrock", "Русский рок", "Классика и новинки русского рока", category = RadioCategory.GENRES, isRecommended = true, brandColorStart = 0xFF3E4A5B, brandColorEnd = 0xFF1C2129),
-            RadioStation("genre:rock", "Рок", "Мировой рок всех поколений", category = RadioCategory.GENRES, isRecommended = true, brandColorStart = 0xFF7F1D1D, brandColorEnd = 0xFF390D0D),
-            RadioStation("genre:electronics", "Электроника", "Электронная сцена и биты", category = RadioCategory.GENRES, isRecommended = true, brandColorStart = 0xFF0E7490, brandColorEnd = 0xFF063441),
-            RadioStation("genre:dance", "Танцевальная", "Клубные и танцевальные хиты", category = RadioCategory.GENRES, isRecommended = true, brandColorStart = 0xFF7C3AED, brandColorEnd = 0xFF381A6B),
-            RadioStation("activity:driving", "В дорогу", "Музыка для комфортной поездки", category = RadioCategory.ACTIVITIES, stationType = "activity", isRecommended = true, brandColorStart = 0xFF1D4ED8, brandColorEnd = 0xFF0D2361),
-            RadioStation("genre:rusrap", "Русский рэп", "Актуальный русскоязычный хип-хоп", category = RadioCategory.GENRES, brandColorStart = 0xFF374151, brandColorEnd = 0xFF191D24),
-            RadioStation("genre:rap", "Рэп и хип-хоп", "Зарубежный и отечественный рэп", category = RadioCategory.GENRES, brandColorStart = 0xFF4B5563, brandColorEnd = 0xFF22262C),
-            RadioStation("genre:rusestrada", "Русская эстрада", "Любимые отечественные песни", category = RadioCategory.GENRES, brandColorStart = 0xFFB91C1C, brandColorEnd = 0xFF530D0D),
-            RadioStation("genre:chill", "Чилл", "Спокойная атмосферная музыка", category = RadioCategory.GENRES, brandColorStart = 0xFF0F766E, brandColorEnd = 0xFF073532),
-            RadioStation("genre:lounge", "Лаунж", "Мягкий фоновый звук", category = RadioCategory.GENRES, brandColorStart = 0xFF334155, brandColorEnd = 0xFF171D26),
-            RadioStation("genre:jazz", "Джаз", "Классический и современный джаз", category = RadioCategory.GENRES, brandColorStart = 0xFF92400E, brandColorEnd = 0xFF421D06),
-            RadioStation("genre:disco", "Диско", "Танцевальная классика диско", category = RadioCategory.GENRES, brandColorStart = 0xFFBE185D, brandColorEnd = 0xFF550B2A),
-            RadioStation("genre:retro", "Ретро", "Проверенные временем хиты", category = RadioCategory.GENRES, brandColorStart = 0xFFB45309, brandColorEnd = 0xFF512504),
-            RadioStation("genre:shanson", "Шансон", "Душевные песни в дорогу", category = RadioCategory.GENRES, brandColorStart = 0xFF78350F, brandColorEnd = 0xFF361807),
-            RadioStation("genre:indie", "Инди", "Независимая музыка и альт-поп", category = RadioCategory.GENRES, brandColorStart = 0xFF4338CA, brandColorEnd = 0xFF1E195B),
-            RadioStation("genre:metal", "Метал", "Тяжёлый звук и драйв", category = RadioCategory.GENRES, brandColorStart = 0xFF1F2937, brandColorEnd = 0xFF0E1219),
-            RadioStation("genre:classical", "Классика", "Шедевры академической музыки", category = RadioCategory.GENRES, brandColorStart = 0xFF581C87, brandColorEnd = 0xFF280D3D),
-            RadioStation("mood:energetic", "Бодрое", "Заряд энергии на всю дорогу", category = RadioCategory.MOODS, stationType = "mood", brandColorStart = 0xFFEA580C, brandColorEnd = 0xFF692805),
-            RadioStation("mood:calm", "Спокойное", "Ровный и мягкий ритм", category = RadioCategory.MOODS, stationType = "mood", brandColorStart = 0xFF0D9488, brandColorEnd = 0xFF06433D),
-            RadioStation("mood:happy", "Весёлое", "Позитивные треки без грусти", category = RadioCategory.MOODS, stationType = "mood", brandColorStart = 0xFFD97706, brandColorEnd = 0xFF623603),
-            RadioStation("epoch:nineties", "90-е", "Главные хиты девяностых", category = RadioCategory.EPOCHS, stationType = "epoch", brandColorStart = 0xFF9333EA, brandColorEnd = 0xFF421769),
-            RadioStation("epoch:twothousands", "2000-е", "Золотая эпоха нулевых", category = RadioCategory.EPOCHS, stationType = "epoch", brandColorStart = 0xFF2563EB, brandColorEnd = 0xFF112D6A),
-            RadioStation("epoch:eighties", "80-е", "Легенды восьмидесятых", category = RadioCategory.EPOCHS, stationType = "epoch", brandColorStart = 0xFFDB2777, brandColorEnd = 0xFF631236)
+            st("europa-plus", "Европа Плюс", "106.2 FM", "europa-plus-moscow", "moscow", "https://avatars.mds.yandex.net/get-music-misc/69699/img.6a05a6a0f7cf54356f39bdef/400x400", RadioCategory.POPULAR, 0xFF00609E),
+            st("avtoradio", "Авторадио", "90.3 FM", "avtoradio-moscow-and-moscow-oblast", "moscow-and-moscow-oblast", "https://avatars.mds.yandex.net/get-music-misc/28052/img.6a0629419125a3736bf500f5/400x400", RadioCategory.POPULAR, 0xFF4B80C1),
+            st("marusya", "Маруся ФМ", "91.4 FM", "marusya-russia", "russia", "https://avatars.mds.yandex.net/get-music-misc/70850/img.6a05a6dd9dbba16c1621981d/400x400", RadioCategory.POPULAR, 0xFF12100B),
+            st("radiovanya", "Радио Ваня", "Online", "radiovanya-russia", "russia", "https://avatars.mds.yandex.net/get-music-misc/49997/img.6a05a74f9dbba16c1621983f/400x400", RadioCategory.POPULAR, 0xFFE20816),
+            st("rusradio", "Русское радио", "105.7 FM", "rusradio-russia", "russia", "https://avatars.mds.yandex.net/get-music-misc/28592/img.6a05a7659125a3736bf4fcd8/400x400", RadioCategory.POPULAR, 0xFFE31E24),
+            st("dorognoe-radio", "Дорожное радио", "96.0 FM", "dorognoe-radio-moscow", "moscow", "https://avatars.mds.yandex.net/get-music-misc/70850/img.6a05a6999125a3736bf4fcaa/400x400", RadioCategory.POPULAR, 0xFFFFCC00),
+            st("new-radio", "Новое радио", "98.4 FM", "new-radio-moscow", "moscow", "https://avatars.mds.yandex.net/get-music-misc/28592/img.6a05a6eb820b9421738613f7/400x400", RadioCategory.POPULAR, 0xFFDC0C15),
+            st("like-fm", "Like FM", "87.9 FM", "like-fm-moscow", "moscow", "https://avatars.mds.yandex.net/get-music-misc/70850/img.6a05a6d30b363c1b09568201/400x400", RadioCategory.DANCE, 0xFFBE185D),
+            st("energy", "Радио ЭНЕРДЖИ (NRG)", "104.2 FM", "energy-moscow", "moscow", "https://avatars.mds.yandex.net/get-music-misc/28592/img.6a05a69d820b9421738613da/400x400", RadioCategory.DANCE, 0xFFFF0000),
+            st("hit-fm", "Хит FM", "107.4 FM", "hit-fm-russia", "russia", "https://avatars.mds.yandex.net/get-music-misc/28592/img.6a05a6adf7cf54356f39bdf3/400x400", RadioCategory.POPULAR, 0xFFDB3459),
+            st("love-radio", "Love Radio", "106.6 FM", "love-radio-moscow", "moscow", "https://avatars.mds.yandex.net/get-music-misc/69699/img.6a05a6d8f7cf54356f39bdfd/400x400", RadioCategory.POPULAR, 0xFFFF0000, recent = false),
+            st("record", "Радио Рекорд", "88.9 FM", "record-moscow-and-moscow-oblast", "moscow-and-moscow-oblast", "https://avatars.mds.yandex.net/get-music-misc/49997/img.6a05a754f7cf54356f39be15/400x400", RadioCategory.DANCE, 0xFF404040),
+            st("radio-dfm", "DFM", "101.2 FM", "radio-dfm-russia", "russia", "https://avatars.mds.yandex.net/get-music-misc/28592/img.6a05a7124acda977fc15d071/400x400", RadioCategory.DANCE, 0xFFFFE601),
+            st("deep-fm", "Deep FM", "Online", "deep-fm-russia", "russia", "https://avatars.mds.yandex.net/get-music-misc/69699/img.6a05a69204649b6fb4c9bc20/400x400", RadioCategory.DANCE, 0xFFD55B5C),
+            st("nashe", "НАШЕ Радио", "101.7 FM", "nashe-russia", "russia", "https://avatars.mds.yandex.net/get-music-misc/69699/img.6a05a6ea0b363c1b09568205/400x400", RadioCategory.ROCK, 0xFFC53A37),
+            st("maximum", "Maximum", "103.7 FM", "maximum-russia", "russia", "https://avatars.mds.yandex.net/get-music-misc/28592/img.6a05a6def7cf54356f39be01/400x400", RadioCategory.ROCK, 0xFF404040),
+            st("rock-fm", "ROCK FM", "95.2 FM", "rock-fm-russia", "russia", "https://avatars.mds.yandex.net/get-music-misc/70850/img.6a05a75c820b94217386141d/400x400", RadioCategory.ROCK, 0xFFD14A43),
+            st("rusrock", "Радио Русский Рок", "Online", "rusrock-russia", "russia", "https://avatars.mds.yandex.net/get-music-misc/28592/img.6a05a7669dbba16c16219845/400x400", RadioCategory.ROCK, 0xFFAD423D),
+            st("retro-fm", "Ретро FM", "88.3 FM", "retro-fm-moscow", "moscow", "https://avatars.mds.yandex.net/get-music-misc/70850/img.6a05a75804649b6fb4c9bc49/400x400", RadioCategory.RETRO, 0xFFE10F78),
+            st("radio-dacha", "Радио Дача", "92.4 FM", "radio-dacha-moscow", "moscow", "https://avatars.mds.yandex.net/get-music-misc/34161/img.6a673fa77b405521c9c6de56/400x400", RadioCategory.RETRO, 0xFF1A82C1, recent = false),
+            st("chanson", "Радио Шансон", "103.0 FM", "chanson-russia", "russia", "https://avatars.mds.yandex.net/get-music-misc/2419084/img.6a69f83a9968bd3071cabd33/400x400", RadioCategory.RETRO, 0xFF3752A6),
+            st("radio7", "Радио 7 на семи холмах", "104.7 FM", "radio7-moscow", "moscow", "https://avatars.mds.yandex.net/get-music-misc/28592/img.6a05a74b16538b5c96decdd7/400x400", RadioCategory.RETRO, 0xFFFD652E),
+            st("retro-hit", "Ретро Хит", "Online", "retro-hit-russia", "russia", "https://avatars.mds.yandex.net/get-music-misc/49997/img.6a05a7599dbba16c16219843/400x400", RadioCategory.RETRO, 0xFF935253),
+            st("relax-fm", "Relax FM", "90.8 FM", "relax-fm-moscow", "moscow", "https://avatars.mds.yandex.net/get-music-misc/28592/img.6a05a7554acda977fc15d082/400x400", RadioCategory.RELAX, 0xFF1E5D54, recent = false),
+            st("monte-carlo", "Монте Карло", "102.1 FM", "monte-carlo-russia", "russia", "https://avatars.mds.yandex.net/get-music-misc/2419084/img.6a2acc5e6b6bc332aaa13b57/orig", RadioCategory.RELAX, 0xFF10312B),
+            st("chocolate", "Кавер-радио Шоколад", "98.0 FM", "chocolate-moscow-and-moscow-oblast", "moscow-and-moscow-oblast", "https://avatars.mds.yandex.net/get-music-misc/70850/img.6a05a68e820b9421738613d2/400x400", RadioCategory.RELAX, 0xFFE92D1C),
+            st("romantika", "Romantika", "98.8 FM", "romantika-moscow-and-moscow-oblast", "moscow-and-moscow-oblast", "https://avatars.mds.yandex.net/get-music-misc/28592/img.6a05a7609125a3736bf4fcd6/400x400", RadioCategory.RELAX, 0xFF582671),
+            st("comedy-radio", "Comedy radio", "102.5 FM", "comedy-radio-moscow", "moscow", "https://avatars.mds.yandex.net/get-music-misc/70850/img.6a05a6919dbba16c16219811/400x400", RadioCategory.TALK, 0xFFE30613),
+            st("veseloeradio", "Юмор FM", "88.7 FM", "veseloeradio-moscow", "moscow", "https://avatars.mds.yandex.net/get-music-misc/49997/img.6a05a7904acda977fc15d08c/400x400", RadioCategory.TALK, 0xFFFFDD00, recent = false),
+            st("vesti-fm", "Вести FM", "97.6 FM", "vesti-fm-moscow", "moscow", "https://avatars.mds.yandex.net/get-music-misc/49997/img.6a05a7919dbba16c16219853/400x400", RadioCategory.TALK, 0xFF3D3D95, recent = false),
+            st("mayak", "Маяк", "103.4 FM", "mayak-russia", "russia", "https://avatars.mds.yandex.net/get-music-misc/70850/img.6a05a6df9f12022e9d458b25/400x400", RadioCategory.TALK, 0xFFFF0000, recent = false),
+            st("komsomolskaya-pravda", "Комсомольская правда", "97.2 FM", "komsomolskaya-pravda-moscow", "moscow", "https://avatars.mds.yandex.net/get-music-misc/69699/img.6a05a6c416538b5c96decdc7/400x400", RadioCategory.TALK, 0xFF0071BB, recent = false),
+            st("radio-sputnik", "Радио Sputnik", "91.2 FM", "radio-sputnik-russia", "russia", "https://avatars.mds.yandex.net/get-music-misc/70850/img.6a05a7419125a3736bf4fcd0/400x400", RadioCategory.TALK, 0xFFFF9609)
         )
     }
 }

@@ -100,12 +100,10 @@ class MediaLibraryTree @Inject constructor(
                 folder(PLAYLIST_PREFIX + playlist.kindString, playlist.title.orEmpty(), MediaMetadata.MEDIA_TYPE_PLAYLIST)
                     .withArtwork(playlist.coverUri.toCoverUrl(CoverSize.Medium))
             }
-            RADIO_ID -> radioRepository.getBuiltinStations().take(40).map { station ->
+            RADIO_ID -> radioRepository.getBuiltinStations().take(60).map { station ->
                 playable(
-                    RADIO_PREFIX + station.id,
-                    station.name,
-                    station.subtitle.ifBlank { station.category.title },
-                    artwork = station.logoUrl.takeIf { it.isNotEmpty() }?.let(Uri::parse),
+                    RADIO_PREFIX + station.id, station.name, station.frequency,
+                    artwork = station.iconRes?.let { resourceUri(it) } ?: station.logoUrl.takeIf { it.isNotEmpty() }?.let(Uri::parse),
                     mediaType = MediaMetadata.MEDIA_TYPE_RADIO_STATION
                 )
             }

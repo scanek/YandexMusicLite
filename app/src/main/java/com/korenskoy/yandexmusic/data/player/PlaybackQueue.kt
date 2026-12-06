@@ -6,9 +6,7 @@ import com.korenskoy.yandexmusic.domain.model.RepeatMode
 enum class PlaylistSource {
     LIBRARY, VIBE, SEARCH, TRENDS, RADIO, NONE,
     /** The user's own music on the device ("Музыка с устройства"). */
-    DEVICE;
-
-    val isWaveStream: Boolean get() = this == VIBE || this == RADIO
+    DEVICE
 }
 
 /** Sleep timer: either a moment in [android.os.SystemClock.elapsedRealtime] time or "at the end of this track". */
@@ -73,14 +71,14 @@ object PlaybackQueue {
         for (index in (currentIndex + 1) until queue.size) {
             if (!skip(queue[index])) return NextAction.PlayIndex(index)
         }
-        if (source.isWaveStream) return NextAction.FetchMoreWave
+        if (source == PlaylistSource.VIBE) return NextAction.FetchMoreWave
         val first = queue.indexOfFirst { !skip(it) }
         return if (first >= 0) NextAction.PlayIndex(first) else NextAction.FallbackLibrary
     }
 
     fun nextAction(queueSize: Int, currentIndex: Int, source: PlaylistSource): NextAction = when {
         currentIndex != -1 && currentIndex + 1 < queueSize -> NextAction.PlayIndex(currentIndex + 1)
-        source.isWaveStream -> NextAction.FetchMoreWave
+        source == PlaylistSource.VIBE -> NextAction.FetchMoreWave
         // Regular playlists loop back to the start so playback never silently stops.
         queueSize > 0 -> NextAction.PlayIndex(0)
         else -> NextAction.FallbackLibrary

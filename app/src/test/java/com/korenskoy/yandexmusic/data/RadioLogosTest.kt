@@ -2,13 +2,14 @@ package com.korenskoy.yandexmusic.data
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
-import com.korenskoy.yandexmusic.data.dto.RotorStationDataDto
-import com.korenskoy.yandexmusic.data.dto.RotorStationEntryDto
-import com.korenskoy.yandexmusic.data.dto.RotorStationIconDto
-import com.korenskoy.yandexmusic.data.dto.RotorStationIdDto
-import com.korenskoy.yandexmusic.data.dto.RotorStationMetaDto
+import com.korenskoy.yandexmusic.data.dto.YandexRadioCardInfoDto
+import com.korenskoy.yandexmusic.data.dto.YandexRadioGenreDto
+import com.korenskoy.yandexmusic.data.dto.YandexRadioListenersDto
+import com.korenskoy.yandexmusic.data.dto.YandexRadioStationDto
+import com.korenskoy.yandexmusic.data.dto.YandexRadioStreamDto
 import com.korenskoy.yandexmusic.data.repository.RadioRepository
 import com.korenskoy.yandexmusic.domain.model.RadioCategory
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -22,39 +23,49 @@ import org.robolectric.annotation.Config
 class RadioLogosTest {
 
     @Test
-    fun curatedYandexRadioStationsHaveValidRotorIdsAndUniqueNames() {
+    fun curatedYandexRadioStationsHaveValidSlugsAndHttpsLogos() {
         val curated = RadioRepository.curatedStations()
         assertTrue("expected >= 20 curated stations", curated.size >= 20)
         assertEquals("station ids must be unique", curated.size, curated.map { it.id }.toSet().size)
         for (station in curated) {
-            assertTrue("rotor id must be type:tag (${station.id})", station.id.contains(":"))
+            assertTrue("id must not be blank", station.id.isNotBlank())
+            assertTrue("streamSlug must not be blank for ${station.id}", station.streamSlug.isNotBlank())
+            assertTrue("logo must be https for ${station.id}", station.logoUrl.startsWith("https://avatars.mds.yandex.net/"))
             assertTrue("name must not be blank", station.name.isNotBlank())
         }
     }
 
     @Test
-    fun mapsYandexRotorStationDtoWithIconUrlAndBrandGradient() {
+    fun mapsYandexRadioStationDtoWithNormalizedLogoAndBrandColors() {
         val repo = RadioRepository(ApplicationProvider.getApplicationContext())
-        val dto = RotorStationEntryDto(
-            station = RotorStationMetaDto(
-                id = RotorStationIdDto(type = "genre", tag = "rusrock"),
-                name = "Русский рок",
-                icon = RotorStationIconDto(
-                    backgroundColor = "#FF6665",
-                    imageUrl = "avatars.yandex.net/get-music-misc/34161/rotor-genre-rusrock-icon/%%"
+        val dto = YandexRadioStationDto(
+            slug = "avtoradio",
+            name = "Авторадио",
+            cardInfo = YandexRadioCardInfoDto(
+                logo = "avatars.mds.yandex.net/get-music-misc/28052/img.6a0629419125a3736bf500f5/%%",
+                logoBackgroundColor = "#4B80C1"
+            ),
+            genres = listOf(YandexRadioGenreDto(slug = "pop", name = "Поп")),
+            streams = listOf(
+                YandexRadioStreamDto(
+                    slug = "avtoradio-moscow-and-moscow-oblast",
+                    shortSlug = "moscow-and-moscow-oblast",
+                    frequency = JsonPrimitive(90.3),
+                    availableFeatures = listOf("recently-played")
                 )
             ),
-            data = RotorStationDataDto(description = "Классика русского рока")
+            listeners = YandexRadioListenersDto(count = 547),
+            userDefaultStreamSlug = "avtoradio-moscow-and-moscow-oblast"
         )
-        val mapped = repo.mapDto(dto, recommended = true)
+        val mapped = repo.mapDto(dto)
         assertNotNull(mapped)
-        mapped!!
-        assertEquals("genre:rusrock", mapped.id)
-        assertEquals("Русский рок", mapped.name)
-        assertEquals("Классика русского рока", mapped.subtitle)
-        assertEquals(RadioCategory.GENRES, mapped.category)
-        assertTrue(mapped.isRecommended)
-        assertEquals("https://avatars.yandex.net/get-music-misc/34161/rotor-genre-rusrock-icon/400x400", mapped.logoUrl)
-        assertEquals(0xFFFF6665L, mapped.brandColorStart)
+        assertEquals("avtoradio", mapped!!.id)
+        assertEquals("avtoradio-moscow-and-moscow-oblast", mapped.streamSlug)
+        assertEquals("moscow-and-moscow-oblast", mapped.streamShortSlug)
+        assertEquals("90.3 FM", mapped.frequency)
+        assertEquals(RadioCategory.POPULAR, mapped.category)
+        assertEquals("https://avatars.mds.yandex.net/get-music-misc/28052/img.6a0629419125a3736bf500f5/400x400", mapped.logoUrl)
+        assertEquals(0xFF4B80C1L, mapped.brandColorStart)
+        assertTrue(mapped.supportsRecentlyPlayed)
     }
 }

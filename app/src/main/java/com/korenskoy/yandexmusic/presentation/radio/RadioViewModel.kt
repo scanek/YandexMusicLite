@@ -8,14 +8,12 @@ import com.korenskoy.yandexmusic.data.repository.RadioRepository
 import com.korenskoy.yandexmusic.data.repository.RadioRules
 import com.korenskoy.yandexmusic.domain.model.RadioStation
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** Yandex Radio (Rotor stations) and favourites. */
+/** Yandex Radio stations and favourites (a favourite station is the radio's "like" in the players). */
 @HiltViewModel
 class RadioViewModel @Inject constructor(
     private val radioRepository: RadioRepository,
@@ -27,17 +25,22 @@ class RadioViewModel @Inject constructor(
     val isLoading: StateFlow<Boolean> = radioRepository.isLoading
 
     val favoriteStationIds: StateFlow<Set<String>> = radioRepository.favoriteStationIds
-        .stateIn(viewModelScope, SharingStarted.Lazily, emptySet())
+        .let { flow ->
+            // Keep existing StateFlow behavior with initial empty set
+            kotlinx.coroutines.flow.SharingStarted.Lazily.let { started ->
+                flow.let { f -> kotlinx.coroutines.flow.stateIn(f, viewModelScope, started, emptySet()) }
+            }
+        }
 
     init {
-        refresh()
+        viewModelScope.launch { radioRepository.refreshStations() }
     }
 
     fun refresh() {
         viewModelScope.launch { radioRepository.refreshStations() }
     }
 
-    /** Starts the selected Yandex Radio station and allows the player to expand if configured. */
+    /** A station the user chose: switching music on, «Разворачивать плеер» opens the player for it (as for a track). */
     fun play(station: RadioStation) {
         playRequests.userStarted()
         playbackController.playRadioStation(station)
@@ -46,11 +49,7 @@ class RadioViewModel @Inject constructor(
     /** "Радио" in the car: the station that played last, else the first favourite, else the first of the list. */
     fun playFirst() {
         viewModelScope.launch {
-            val start = RadioRules.start(
-                stations.value,
-                radioRepository.favoriteStationIds.first(),
-                radioRepository.lastStationId.first()
-            )
+            val start = RadioRules.start(stations.value, radioRepository.favoriteStationIds.first(), radioRepository.lastStationId.first())
             start?.let { play(it) }
         }
     }

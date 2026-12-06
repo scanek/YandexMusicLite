@@ -23,9 +23,7 @@ data class PlaybackSnapshot(
     val positionMs: Long,
     /** The track a "wave by track" was started from; null for My Wave and everything else. */
     val waveSeed: TrackDetailsDto? = null,
-    val shuffled: Boolean = false,
-    val radioStationId: String? = null,
-    val radioStationName: String? = null
+    val shuffled: Boolean = false
 )
 
 @Singleton
