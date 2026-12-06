@@ -47,6 +47,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run unit tests
+        env:
+          YANDEX_DEVICE_SECRET: ${{ secrets.YANDEX_DEVICE_SECRET }}
         run: ./gradlew testDebugUnitTest --no-daemon
 
       - name: Build Release APK
@@ -77,10 +79,8 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           files: release_artifacts/YandexMusicLite.apk
-          generate_release_notes: false
+          generate_release_notes: true
           name: Yandex Music Lite ${{ github.ref_name }}
-          body: |
-            Небольшие технические правки
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
