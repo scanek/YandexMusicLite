@@ -11,7 +11,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import com.korenskoy.yandexmusic.domain.repository.SettingsRepository
 import com.korenskoy.yandexmusic.presentation.hifi.GlassPillButton
 import com.korenskoy.yandexmusic.presentation.hifi.HiFiFilterPill
-import com.korenskoy.yandexmusic.data.security.AppIntegrity
+// fork: no upstream integrity check
 import com.korenskoy.yandexmusic.domain.model.AppThemeMode
 import com.korenskoy.yandexmusic.domain.model.ThemePolicy
 import com.korenskoy.yandexmusic.domain.model.ThemeScheduleType
@@ -163,8 +163,8 @@ import com.korenskoy.yandexmusic.presentation.hifi.hifiGrain
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private const val SOURCE_URL = "https://github.com/KorenskoyR/YandexMusicLite"
-private const val LICENSE_URL = "https://github.com/KorenskoyR/YandexMusicLite/blob/main/LICENSE"
+private const val SOURCE_URL = "https://github.com/scanek/YandexMusicLite"
+private const val LICENSE_URL = "https://github.com/scanek/YandexMusicLite/blob/main/LICENSE"
 
 /**
  * Settings: a short root list (the account card and three sections), and one page per section. On a
@@ -184,7 +184,7 @@ fun SettingsSheet(
     val lite = LocalHiFiLite.current
     val palette = HiFi.palette
     val context = LocalContext.current
-    LaunchedEffect(Unit) { AppIntegrity.probeUi(context) }
+    // Own fork build: integrity check disabled
     val scope = rememberCoroutineScope()
     val visible = remember { MutableTransitionState(false).apply { targetState = true } }
     LaunchedEffect(visible.currentState, visible.targetState) {
@@ -1100,7 +1100,7 @@ private fun ColumnScope.AboutPage(state: SettingsUiState, actions: SettingsActio
         )
     }
     SettingsGroup(stringResource(R.string.settings_g_project)) {
-        SettingsRow(icon = Icons.Rounded.Code, title = stringResource(R.string.settings_source_code), subtitle = "github.com/KorenskoyR/YandexMusicLite", onClick = { runCatching { uri.openUri(SOURCE_URL) } })
+        SettingsRow(icon = Icons.Rounded.Code, title = stringResource(R.string.settings_source_code), subtitle = "github.com/scanek/YandexMusicLite", onClick = { runCatching { uri.openUri(SOURCE_URL) } })
         SettingsRow(icon = Icons.Rounded.Description, title = stringResource(R.string.settings_license), value = "GPL-3.0", onClick = { runCatching { uri.openUri(LICENSE_URL) } })
     }
     SupportDisclaimer(Modifier.padding(top = 18.dp))

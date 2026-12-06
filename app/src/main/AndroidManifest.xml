@@ -65,6 +65,7 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <package android:name="com.maxmpz.equalizer" />
     </queries>
 
     <application
@@ -102,7 +103,7 @@
             <!-- The voice button on the steering wheel: a head unit or a key-mapping app sends this, the app listens
                  at once. The system's own voice button (the assistant) is left alone. -->
             <intent-filter>
-                <action android:name="YandexMusicLite.KorenskoyR.START_VOICE" />
+                <action android:name="${applicationId}.START_VOICE" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>

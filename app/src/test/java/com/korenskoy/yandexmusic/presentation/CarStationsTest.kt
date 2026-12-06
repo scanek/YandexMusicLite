@@ -33,7 +33,7 @@ class CarStationsTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun station(id: String, name: String) = RadioStation(id, name, "100.$id FM", "", "", RadioCategory.POPULAR)
+    private fun station(id: String, name: String) = RadioStation(id, name, "Описание", "", RadioCategory.GENRES)
     private val stations = listOf(station("1", "Альфа"), station("2", "Бета"), station("3", "Гамма"))
 
     @Test

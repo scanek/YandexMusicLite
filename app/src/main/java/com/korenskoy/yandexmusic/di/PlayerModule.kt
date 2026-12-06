@@ -1,50 +1,51 @@
 package com.korenskoy.yandexmusic.di
 
+import android.content.Context
+import android.net.Uri
 import android.os.SystemClock
-import com.korenskoy.yandexmusic.data.player.AudioOutputs
-import com.korenskoy.yandexmusic.data.player.AudioFlow
-import com.korenskoy.yandexmusic.data.player.BoostConfig
-import com.korenskoy.yandexmusic.data.player.LoudnessBoostProcessor
-import java.util.concurrent.atomic.AtomicReference
+import androidx.annotation.OptIn
+import androidx.core.net.toUri
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider
-import androidx.media3.exoplayer.audio.AudioSink
-import com.korenskoy.yandexmusic.data.player.eq.EqualizerProcessor
-import com.korenskoy.yandexmusic.data.player.eq.EqSettings
-import com.korenskoy.yandexmusic.data.player.AppEqualizer
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.runBlocking
-import com.korenskoy.yandexmusic.data.player.LinkRenewal
-import android.net.Uri
-import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
-import androidx.core.net.toUri
-import androidx.annotation.OptIn
-import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import com.korenskoy.yandexmusic.data.download.CardAwareDataSourceFactory
 import com.korenskoy.yandexmusic.data.download.CardStorage
 import com.korenskoy.yandexmusic.data.network.TrackDownloadManager
 import com.korenskoy.yandexmusic.data.network.TrackPreloadManager
+import com.korenskoy.yandexmusic.data.player.AppEqualizer
+import com.korenskoy.yandexmusic.data.player.AudioFlow
+import com.korenskoy.yandexmusic.data.player.AudioOutputs
+import com.korenskoy.yandexmusic.data.player.BoostConfig
 import com.korenskoy.yandexmusic.data.player.EncrawDataSourceFactory
+import com.korenskoy.yandexmusic.data.player.FixedOutputRate
+import com.korenskoy.yandexmusic.data.player.LinkRenewal
+import com.korenskoy.yandexmusic.data.player.LoudnessBoostProcessor
 import com.korenskoy.yandexmusic.data.player.PlaybackBuffering
 import com.korenskoy.yandexmusic.data.player.PlaybackJournal
 import com.korenskoy.yandexmusic.data.player.PlaybackWakeLockHelper
 import com.korenskoy.yandexmusic.data.player.SystemEqualizer
+import com.korenskoy.yandexmusic.data.player.eq.EqSettings
+import com.korenskoy.yandexmusic.data.player.eq.EqualizerProcessor
 import com.korenskoy.yandexmusic.data.repository.PlayerRepositoryImpl
 import com.korenskoy.yandexmusic.domain.repository.PlayerRepository
-import android.content.Context
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
-import androidx.media3.exoplayer.DefaultRenderersFactory
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Singleton
 
 @OptIn(UnstableApi::class)
@@ -53,7 +54,7 @@ import javax.inject.Singleton
 object PlayerModule {
 
     /**
-     * A station on HLS (Like FM, Авторадио) offers 128, 64 and 32 kbit/s: always the best, never the thin 32.
+     * Picks the highest supported stream variant for HLS streams.
      * A new one for each player: a selector belongs to one player.
      */
     internal fun bestVariantSelector(context: Context) = DefaultTrackSelector(
@@ -101,7 +102,8 @@ object PlayerModule {
             }
         }
 
-        // The app's own equalizer sits in the audio path of each player: every source, the crossfade too
+        val outputRate = FixedOutputRate(FixedOutputRate.mixerRate(context))
+        // Resampler normalizes output to the mixer rate ahead of loudness boost and EQ on both players.
         val renderersFactory = object : DefaultRenderersFactory(context) {
             @Suppress("DEPRECATION")
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink =
@@ -111,6 +113,7 @@ object PlayerModule {
                     .setAudioTrackBufferSizeProvider(audioTrackBufferSizeProvider())
                     .setAudioProcessors(
                         arrayOf(
+                            outputRate.newResampler(),
                             LoudnessBoostProcessor(boostRef),
                             EqualizerProcessor(eq) { flow.fed(SystemClock.elapsedRealtime()) }
                         )
@@ -122,11 +125,8 @@ object PlayerModule {
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
 
         val encrawDataSourceFactory = EncrawDataSourceFactory(context)
-        // Encrypted tracks on the SD card are read through their own source; everything else as before
         val cardAware = CardAwareDataSourceFactory(encrawDataSourceFactory, card)
-        // A link that ran out while the connection was broken is renewed, the download goes on from the same byte
         val mediaSourceFactory = DefaultMediaSourceFactory(LinkRenewal(cardAware, renewal.renew, renewal.onRenewed))
-            // A broken download is retried while the music plays on from what is ahead
             .setLoadErrorHandlingPolicy(PlaybackBuffering.PatientLoadErrors())
 
         return try {
@@ -136,8 +136,6 @@ object PlayerModule {
                 .setLoadControl(PlaybackBuffering.loadControl())
                 .setAudioAttributes(audioAttributes, /* handleAudioFocus= */ false)
                 .setHandleAudioBecomingNoisy(true)
-                // The processor and the Wi-Fi stay awake while the music plays: a sleeping Wi-Fi with the screen
-                // off fills the buffer in jerks, and the music runs dry
                 .setWakeMode(C.WAKE_MODE_NETWORK)
                 .build()
         } catch (e: Exception) {
@@ -151,10 +149,6 @@ object PlayerModule {
         }
     }
 
-    /**
-     * A fresh link for a track of the service whose link ran out: the same way as for its start. Not for a station,
-     * the user's own file or a FLAC stream (those keep the usual recovery).
-     */
     private fun renewedLink(preloadManager: TrackPreloadManager, trackId: String): Uri? {
         if (trackId.startsWith("radio_") || trackId.startsWith("local_")) return null
         if (preloadManager.qualityOf(trackId)?.isLossless == true) return null
@@ -166,18 +160,13 @@ object PlayerModule {
         }?.toUri()
     }
 
-    internal const val AUDIO_TRACK_MIN_PCM_BUFFER_US = 600_000
-    internal const val AUDIO_TRACK_MAX_PCM_BUFFER_US = 1_500_000
-    internal const val AUDIO_TRACK_PCM_MULTIPLICATION_FACTOR = 4
+    internal const val AUDIO_TRACK_TARGET_PCM_BUFFER_US = FixedOutputRate.OUTPUT_BUFFER_US
 
-    /** Larger AudioTrack buffer reduces CPU-jitter underruns on OEM head units and live radio streams. */
+    /** Fixed 300 ms AudioTrack PCM buffer keeps fades responsive and avoids excessive audio tail latency on head units. */
     @OptIn(UnstableApi::class)
-    @Suppress("DEPRECATION")
     internal fun audioTrackBufferSizeProvider(): DefaultAudioTrackBufferSizeProvider =
         DefaultAudioTrackBufferSizeProvider.Builder()
-            .setMinPcmBufferDurationUs(AUDIO_TRACK_MIN_PCM_BUFFER_US)
-            .setMaxPcmBufferDurationUs(AUDIO_TRACK_MAX_PCM_BUFFER_US)
-            .setPcmBufferMultiplicationFactor(AUDIO_TRACK_PCM_MULTIPLICATION_FACTOR)
+            .setTargetPcmBufferDurationUs(AUDIO_TRACK_TARGET_PCM_BUFFER_US)
             .build()
 
     private const val RENEW_TIMEOUT_MS = 15_000L
@@ -225,7 +214,4 @@ object PlayerModule {
             boostRefs = boostRefs
         )
     }
-
 }
-
-

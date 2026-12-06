@@ -118,9 +118,9 @@ class AdditionsLogicTest {
 
     @Test
     fun aNamedStationPlaysAndALookalikeWordDoesNot() = runBlocking {
-        val station = voice.pick("включи радио европа плюс")
-        assertEquals("Европа Плюс", (station as VoiceSearch.Pick.Station).station.name)
-        assertEquals("the whole name is enough without the word", "Европа Плюс", (voice.pick("европа плюс") as VoiceSearch.Pick.Station).station.name)
+        val station = voice.pick("включи радио русский рок")
+        assertEquals("Русский рок", (station as VoiceSearch.Pick.Station).station.name)
+        assertEquals("the whole name is enough without the word", "Русский рок", (voice.pick("русский рок") as VoiceSearch.Pick.Station).station.name)
         assertTrue("«новое» is a search, not «Новое Радио»", voice.pick("включи новое") is VoiceSearch.Pick.Nothing)
         assertTrue("just the radio", voice.pick("включи радио") is VoiceSearch.Pick.Station)
     }

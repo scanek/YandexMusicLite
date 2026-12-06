@@ -1,28 +1,28 @@
 package com.korenskoy.yandexmusic.data.player
 
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.CoroutineScope
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
-import android.os.SystemClock
 import android.media.audiofx.AudioEffect
+import android.os.SystemClock
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
  * The phone's or head unit's own equalizer. Both players share one audio session, so an equalizer
- * attached to it shapes every track, the crossfade included. The app has no equalizer of its own.
+ * attached to it shapes every track, the crossfade included.
  *
- * Equalizer apps (Poweramp Equalizer and the like) learn about the session from a broadcast. Some of them
- * lose it when the system takes the sound for a moment (a speed camera alert, a navigation prompt, a call),
- * so the session is announced again when the sound comes back, and closed when the player service goes away.
+ * Equalizer apps (Poweramp Equalizer, Wavelet, etc.) learn about the session from an AudioEffect broadcast.
+ * On Android 8+ (including Android 9 head units), implicit broadcasts do not wake a sleeping equalizer app,
+ * so Poweramp Equalizer is also addressed directly when installed.
  */
 @Singleton
 class SystemEqualizer(
@@ -52,11 +52,6 @@ class SystemEqualizer(
         data class App(val packageName: String, val label: String) : Target
     }
 
-    /**
-     * The device's own equalizer: the standard panel, else an equalizer app found by its name. Users wrote "the app
-     * does not see the system equalizer": head units keep theirs in an app of their own that never answers the
-     * standard request. Asked each time: an equalizer installed, removed or switched off counts at once.
-     */
     fun find(): Target? {
         if (audioSessionId > 0 && runCatching { panelIntent().resolveActivity(context.packageManager) != null }.getOrDefault(false)) {
             return Target.Panel
@@ -82,8 +77,8 @@ class SystemEqualizer(
     private var lastAnnounced: Long? = null
 
     /**
-     * Tells equalizer apps the session exists, so a system-wide one applies its preset to the music. Twice
-     * within a second is once: after a call the regained focus and the sound coming back would both announce.
+     * Tells equalizer apps the session exists, so a system-wide one applies its preset to the music.
+     * Twice within a second is once: after a call the regained focus and the sound coming back would both announce.
      */
     @Synchronized
     fun announce() {
@@ -91,33 +86,37 @@ class SystemEqualizer(
         val at = now()
         lastAnnounced?.let { if (at - it < REPEAT_WINDOW_MS) return }
         lastAnnounced = at
-        runCatching {
-            context.sendBroadcast(
-                Intent(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
-                    .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, audioSessionId)
-                    .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
-                    .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
-            )
-        }.onFailure { Log.w(TAG, "Equalizer session not announced", it) }
+        sendSessionBroadcast(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION, includeContentType = true)
     }
 
     /** Tells equalizer apps the session is over: they let go of it instead of holding a dead one. */
     fun close() {
         if (audioSessionId <= 0) return
-        runCatching {
-            context.sendBroadcast(
-                Intent(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
-                    .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, audioSessionId)
-                    .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
-            )
-        }.onFailure { Log.w(TAG, "Equalizer session not closed", it) }
+        sendSessionBroadcast(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION, includeContentType = false)
     }
+
+    private fun sendSessionBroadcast(action: String, includeContentType: Boolean) {
+        val intent = Intent(action)
+            .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, audioSessionId)
+            .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+            .apply {
+                if (includeContentType) putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+            }
+        runCatching { context.sendBroadcast(intent) }
+            .onFailure { Log.w(TAG, "Equalizer session broadcast failed ($action)", it) }
+        if (isPackageInstalled(POWERAMP_EQUALIZER)) {
+            runCatching { context.sendBroadcast(Intent(intent).setPackage(POWERAMP_EQUALIZER)) }
+                .onFailure { Log.w(TAG, "Poweramp Equalizer broadcast failed ($action)", it) }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isPackageInstalled(packageName: String): Boolean =
+        runCatching { context.packageManager.getPackageInfo(packageName, 0); true }.getOrDefault(false)
 
     /**
      * Announces the session when the sound first starts and when it comes back after a real pause. Not on a new
-     * track, not when the other player takes over in a crossfade: equalizer apps re-attach their effects on
-     * every announcement, and doing that at each track start (1.13.0) cut the sound for a moment almost every
-     * track. A sound that returns after an alert or a call is announced by the service on regaining focus.
+     * track, not when the other player takes over in a crossfade.
      */
     fun keepAnnounced(scope: CoroutineScope, isPlaying: Flow<Boolean>): Job =
         scope.launch {
@@ -125,10 +124,6 @@ class SystemEqualizer(
             isPlaying.distinctUntilChanged().collect { playing -> if (moments.onPlaying(playing, now())) announce() }
         }
 
-    /**
-     * When the sound starting again deserves an announcement. A track change flips "playing" off and on for
-     * an instant; only a pause longer than [RESUME_GAP_MS] counts. Pure; unit-tested.
-     */
     internal class AnnounceMoments {
         private var started = false
         private var pausedAt: Long? = null
@@ -165,10 +160,9 @@ class SystemEqualizer(
 
     /** Tells an equalizer app by its name or package. Pure; unit-tested. */
     internal object EqualizerNames {
-        /** Words only an equalizer or a sound-effects app has. */
         private val STRONG = listOf(
             "эквалайз", "equaliz", "equalis", "звуковые эффекты", "аудиоэффект", "sound effect", "audio effect",
-            "soundalive", "misound", "dolby", "dirac", "viper4", "viperfx", "wavelet", "jamesdsp", "boom3d"
+            "soundalive", "misound", "dolby", "dirac", "viper4", "viperfx", "wavelet", "jamesdsp", "boom3d", "poweramp"
         )
         private val WORD = Regex("(^|[^a-zа-я])(eq|dsp)([^a-zа-я]|$)")
         private val PACKAGE = Regex("(^|\\.)(eq|equalizer|equaliser|dsp|audiofx|soundfx|musicfx)(\\.|$)")
@@ -189,7 +183,7 @@ class SystemEqualizer(
 
     companion object {
         private const val TAG = "SystemEqualizer"
-        /** A pause at least this long is a real one, not the blink between two tracks. */
+        const val POWERAMP_EQUALIZER = "com.maxmpz.equalizer"
         const val RESUME_GAP_MS = 5_000L
         private const val REPEAT_WINDOW_MS = 1_000L
     }

@@ -9,7 +9,7 @@ import org.junit.Test
 /** «Радио» in the car and "next" / "previous" on a station: the favourites first, like a car radio's presets. */
 class RadioRulesTest {
 
-    private fun station(id: String) = RadioStation(id, id, "100.0 FM", "", "", RadioCategory.POPULAR)
+    private fun station(id: String) = RadioStation(id, id, "Описание", "", RadioCategory.GENRES)
     private val all = listOf("a", "b", "c", "d", "e").map(::station)
 
     @Test

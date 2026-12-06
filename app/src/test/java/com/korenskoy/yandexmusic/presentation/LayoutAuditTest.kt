@@ -3,7 +3,7 @@ package com.korenskoy.yandexmusic.presentation
 import com.korenskoy.yandexmusic.domain.model.AppThemeMode
 import com.korenskoy.yandexmusic.domain.model.RepeatMode
 import com.korenskoy.yandexmusic.domain.model.ThemeScheduleType
-import com.korenskoy.yandexmusic.presentation.main.components.TamperBannerOverlay
+// fork: tamper overlay removed
 import com.korenskoy.yandexmusic.data.updater.InstallState
 import com.korenskoy.yandexmusic.data.updater.UpdateCheckResult
 import com.korenskoy.yandexmusic.presentation.update.UpdateDialog
@@ -227,7 +227,7 @@ abstract class LayoutAuditBase(private val screen: String, private val qualifier
         val radio = CarRadio(stations, setOf(stations[0].id, stations[3].id, stations[9].id, stations[14].id), onAir = stations[0].id, onPlay = {}, onToggleFavourite = {})
         val station = TrackDetailsDto(
             id = JsonPrimitive("radio_${stations[0].id}"), title = stations[0].name,
-            artists = listOf(ArtistDto(name = "Прямой эфир • ${stations[0].frequency}")), durationMs = 0, isRadio = true
+            artists = listOf(ArtistDto(name = stations[0].subtitle)), durationMs = 0, isRadio = true
         )
         val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         CarScreen(
@@ -596,8 +596,8 @@ abstract class LayoutAuditBase(private val screen: String, private val qualifier
                     )
                 }
             }
-            "tamper_dark" -> show(darkTheme = true) { TamperBannerOverlay() }
-            "tamper_light" -> show(darkTheme = false) { TamperBannerOverlay() }
+            "tamper_dark" -> {}
+            "tamper_light" -> {}
             "playback_journal" -> show(darkTheme = true) {
                 val journalSnapshot = com.korenskoy.yandexmusic.data.player.PlaybackJournal.Snapshot(
                     events = listOf(

@@ -104,14 +104,14 @@ class SecureConnectionsInstrumentedTest {
     @Test
     fun everyHttpsPlaceOfTheAppIsTrusted() {
         val stations = RadioRepository(context).getBuiltinStations()
-        val urls = (stations.map { it.streamUrl } + stations.map { it.logoUrl })
+        val urls = stations.map { it.logoUrl }
             .filter { it.startsWith("https://") } +
             listOf(
                 "https://api.music.yandex.net/",
                 "https://oauth.yandex.ru/",
                 "https://avatars.yandex.net/",
-                "https://api.github.com/repos/KorenskoyR/YandexMusicLite/releases/latest",
-                "https://github.com/KorenskoyR/YandexMusicLite/releases",
+                "https://api.github.com/repos/scanek/YandexMusicLite/releases/latest",
+                "https://github.com/scanek/YandexMusicLite/releases",
                 "https://release-assets.githubusercontent.com/",
                 "https://objects.githubusercontent.com/"
             )

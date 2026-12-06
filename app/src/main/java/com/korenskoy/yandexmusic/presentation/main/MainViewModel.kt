@@ -1,4 +1,4 @@
-package com.korenskoy.yandexmusic.presentation.main
+﻿package com.korenskoy.yandexmusic.presentation.main
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -67,6 +67,7 @@ import com.korenskoy.yandexmusic.data.player.PlaylistSource
 import com.korenskoy.yandexmusic.data.player.SleepTimerState
 import com.korenskoy.yandexmusic.data.repository.LibraryRepository
 import com.korenskoy.yandexmusic.domain.model.RepeatMode
+import com.korenskoy.yandexmusic.domain.model.RadioStation
 import com.korenskoy.yandexmusic.domain.repository.AuthRepository
 import com.korenskoy.yandexmusic.domain.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -490,10 +491,15 @@ class MainViewModel @Inject constructor(
      * The big play button on the radio page: as the wave's knob, a station restored at launch counts as switching
      * music on (the full player may open); a play after the user's own pause only resumes.
      */
-    fun radioKnob() {
-        val press = WaveKnob.press(waveActive = true, isPlaying = playbackController.isPlaying.value, hasPlayed = playRequests.hasPlayed)
+    fun radioKnob(fallbackStation: RadioStation? = null) {
+        val radioActive = playbackController.currentSource.value == PlaylistSource.RADIO && playbackController.currentTrack.value != null
+        val press = WaveKnob.press(waveActive = radioActive, isPlaying = playbackController.isPlaying.value, hasPlayed = playRequests.hasPlayed)
         if (press.opensPlayer) playRequests.userStarted()
-        playbackController.togglePlayPause()
+        if (radioActive || fallbackStation == null) {
+            playbackController.togglePlayPause()
+        } else {
+            playbackController.playRadioStation(fallbackStation)
+        }
     }
 
     fun loadMoreQueue() = playbackController.loadMoreQueue()
@@ -532,6 +538,7 @@ class MainViewModel @Inject constructor(
 
     val waveTuning: StateFlow<WaveTuning> = playbackController.waveTuning
     val waveSeed: StateFlow<TrackDetailsDto?> = playbackController.waveSeed
+    val currentRadioStation: StateFlow<RadioStation?> = playbackController.currentRadioStation
     val trackWaveStarted: Flow<TrackDetailsDto> = playbackController.trackWaveStarted
 
     fun setWaveTuning(tuning: WaveTuning) = playbackController.setWaveTuning(tuning)

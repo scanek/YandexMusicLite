@@ -1,23 +1,21 @@
 package com.korenskoy.yandexmusic.presentation.radio
 
-import kotlinx.coroutines.flow.first
-import com.korenskoy.yandexmusic.data.repository.RadioRules
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.korenskoy.yandexmusic.data.player.PlaybackController
 import com.korenskoy.yandexmusic.data.player.PlayRequests
+import com.korenskoy.yandexmusic.data.player.PlaybackController
 import com.korenskoy.yandexmusic.data.repository.RadioRepository
+import com.korenskoy.yandexmusic.data.repository.RadioRules
 import com.korenskoy.yandexmusic.domain.model.RadioStation
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** FM stations and favourites (a favourite station is the radio's "like" in the players). */
+/** Yandex Radio (Rotor stations) and favourites. */
 @HiltViewModel
 class RadioViewModel @Inject constructor(
     private val radioRepository: RadioRepository,
@@ -25,12 +23,21 @@ class RadioViewModel @Inject constructor(
     private val playRequests: PlayRequests
 ) : ViewModel() {
 
-    val stations: StateFlow<List<RadioStation>> = MutableStateFlow(radioRepository.getBuiltinStations()).asStateFlow()
+    val stations: StateFlow<List<RadioStation>> = radioRepository.stations
+    val isLoading: StateFlow<Boolean> = radioRepository.isLoading
 
     val favoriteStationIds: StateFlow<Set<String>> = radioRepository.favoriteStationIds
         .stateIn(viewModelScope, SharingStarted.Lazily, emptySet())
 
-    /** A station the user chose: switching music on, «Разворачивать плеер» opens the player for it (as for a track). */
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        viewModelScope.launch { radioRepository.refreshStations() }
+    }
+
+    /** Starts the selected Yandex Radio station and allows the player to expand if configured. */
     fun play(station: RadioStation) {
         playRequests.userStarted()
         playbackController.playRadioStation(station)
@@ -39,7 +46,11 @@ class RadioViewModel @Inject constructor(
     /** "Радио" in the car: the station that played last, else the first favourite, else the first of the list. */
     fun playFirst() {
         viewModelScope.launch {
-            val start = RadioRules.start(stations.value, radioRepository.favoriteStationIds.first(), radioRepository.lastStationId.first())
+            val start = RadioRules.start(
+                stations.value,
+                radioRepository.favoriteStationIds.first(),
+                radioRepository.lastStationId.first()
+            )
             start?.let { play(it) }
         }
     }

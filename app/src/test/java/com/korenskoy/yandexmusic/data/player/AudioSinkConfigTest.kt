@@ -21,15 +21,13 @@ import kotlin.math.sqrt
 class AudioSinkConfigTest {
 
     @Test
-    fun audioTrackBufferIsAtLeast600MsForLiveStreams() {
-        assertTrue(PlayerModule.AUDIO_TRACK_MIN_PCM_BUFFER_US >= 600_000)
-        assertTrue(PlayerModule.AUDIO_TRACK_MAX_PCM_BUFFER_US >= 1_500_000)
-        assertTrue(PlayerModule.AUDIO_TRACK_PCM_MULTIPLICATION_FACTOR >= 4)
+    fun audioTrackBufferTargets300MsAndResamplesToMixerRate() {
+        assertEquals(300_000, PlayerModule.AUDIO_TRACK_TARGET_PCM_BUFFER_US)
 
         val provider = PlayerModule.audioTrackBufferSizeProvider()
         val sampleRate = 48_000
         val frameSize = 4 // 16-bit stereo
-        val minOneChannelBytes = sampleRate * frameSize / 2
+        val minOneChannelBytes = sampleRate * frameSize / 8
         val bytes = provider.getBufferSizeInBytes(
             minOneChannelBytes,
             C.ENCODING_PCM_16BIT,
@@ -40,7 +38,12 @@ class AudioSinkConfigTest {
             1.0
         )
         val durationMs = (bytes * 1000L) / (sampleRate * frameSize)
-        assertTrue("Expected AudioTrack buffer >= 600 ms, got $durationMs ms", durationMs >= 600L)
+        assertTrue("Expected AudioTrack buffer around 300 ms, got $durationMs ms", durationMs in 250L..350L)
+
+        val resampler = FixedOutputRate(48_000).newResampler()
+        val outFormat = resampler.configure(AudioFormat(44_100, 2, C.ENCODING_PCM_16BIT))
+        assertEquals(48_000, outFormat.sampleRate)
+        assertEquals(2, outFormat.channelCount)
     }
 
     @Test

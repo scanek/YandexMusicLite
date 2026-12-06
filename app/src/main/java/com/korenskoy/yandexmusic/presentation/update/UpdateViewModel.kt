@@ -296,7 +296,7 @@ class UpdateViewModel @Inject constructor(
 
     fun copyDownloadLink() {
         val update = _checkResult.value as? UpdateCheckResult.UpdateAvailable ?: return
-        val link = update.apkDownloadUrl.ifBlank { "https://github.com/KorenskoyR/YandexMusicLite/releases/latest" }
+        val link = update.apkDownloadUrl.ifBlank { "https://github.com/scanek/YandexMusicLite/releases/latest" }
         runCatching {
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             cm?.setPrimaryClip(ClipData.newPlainText("Update URL", link))

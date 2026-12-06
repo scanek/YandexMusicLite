@@ -8,7 +8,7 @@ import org.junit.Test
 class UpdateUrlTest {
     @Test
     fun onlyGithubHttpsDownloadsAreTrusted() {
-        assertTrue(GitHubUpdateManager.isTrustedDownloadUrl("https://github.com/KorenskoyR/YandexMusicLite/releases/download/v1.4.1/YandexMusicLite.apk"))
+        assertTrue(GitHubUpdateManager.isTrustedDownloadUrl("https://github.com/scanek/YandexMusicLite/releases/download/v1.4.1/YandexMusicLite.apk"))
         assertTrue(GitHubUpdateManager.isTrustedDownloadUrl("https://objects.githubusercontent.com/github-production-release-asset/1"))
         assertFalse(GitHubUpdateManager.isTrustedDownloadUrl("http://github.com/x.apk"))
         assertFalse(GitHubUpdateManager.isTrustedDownloadUrl("https://github.com.evil.com/x.apk"))

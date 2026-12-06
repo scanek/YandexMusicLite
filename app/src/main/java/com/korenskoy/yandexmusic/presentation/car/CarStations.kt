@@ -60,14 +60,13 @@ import com.korenskoy.yandexmusic.presentation.hifi.HiFi
 import com.korenskoy.yandexmusic.presentation.hifi.hifiAnodized
 import com.korenskoy.yandexmusic.presentation.hifi.hifiGlass
 import com.korenskoy.yandexmusic.presentation.hifi.hifiRecessed
-import com.korenskoy.yandexmusic.utils.browserUserAgent
 import com.korenskoy.yandexmusic.utils.russianQuantityString
 
-/** The stations as the car shows them: the list, the favourites, the one on air. */
+/** Yandex Radio stations as the car screen shows them: the list, the favourites, the active station. */
 class CarRadio(
     val stations: List<RadioStation>,
     val favourites: Set<String>,
-    /** The id of the station on air, if the radio plays. */
+    /** The id of the station on air, if Yandex Radio is active. */
     val onAir: String?,
     val onPlay: (RadioStation) -> Unit,
     val onToggleFavourite: (String) -> Unit
@@ -75,7 +74,7 @@ class CarRadio(
     val favouriteStations: List<RadioStation> get() = stations.filter { it.id in favourites }
 }
 
-/** "Станции · 6 избранных": the glass button under the station's card, as «Очередь» is under a track's cover. */
+/** "Станции · 6 избранных": button under the cover when Yandex Radio is active. */
 @Composable
 internal fun StationsPill(u: Scale, favourites: Int, onClick: () -> Unit) {
     val palette = HiFi.palette
@@ -99,10 +98,6 @@ internal fun StationsPill(u: Scale, favourites: Int, onClick: () -> Unit) {
     }
 }
 
-/**
- * «Станции» over the cover's place: the favourites (or all of them), a tap plays one, the heart keeps it or lets it
- * go. Opens on the favourites, on all of them while there are none.
- */
 @Composable
 internal fun CarStationsPanel(u: Scale, radio: CarRadio, modifier: Modifier, onClose: () -> Unit) {
     val palette = HiFi.palette
@@ -133,7 +128,6 @@ internal fun CarStationsPanel(u: Scale, radio: CarRadio, modifier: Modifier, onC
     }
 }
 
-/** The switch «Избранные · 6 / Все · 37» and the rows under it. [onPlayed] follows a tap that starts a station. */
 @Composable
 internal fun CarStationsList(u: Scale, radio: CarRadio, modifier: Modifier, onPlayed: () -> Unit = {}) {
     val palette = HiFi.palette
@@ -229,9 +223,12 @@ private fun StationRow(u: Scale, station: RadioStation, onAir: Boolean, favourit
                         )
                     }
                     Text(
-                        // On air the mark takes the room of the genre: the frequency and the stream's format stay whole
-                        listOfNotNull(station.frequency, station.format, station.category.title.takeIf { !onAir }).joinToString(" · "), color = rowSecondary, fontSize = u.sp(15f),
-                        lineHeight = u.sp(20f), maxLines = 1, overflow = TextOverflow.Ellipsis
+                        listOfNotNull(station.category.title.takeIf { !onAir }, station.subtitle.takeIf { it.isNotBlank() && it != station.category.title }).joinToString(" · "),
+                        color = rowSecondary,
+                        fontSize = u.sp(15f),
+                        lineHeight = u.sp(20f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -254,31 +251,27 @@ private fun StationRow(u: Scale, station: RadioStation, onAir: Boolean, favourit
     }
 }
 
-/** The station's logo rendered cleanly edge-to-edge matching CarCover; its initial when it has none. */
 @Composable
 private fun StationLogo(u: Scale, station: RadioStation) {
     val context = LocalContext.current
     val shape = RoundedCornerShape(u(14f))
-    val model: Any? = station.iconRes ?: station.logoUrl.ifEmpty { null }
+    val url = station.logoUrl.ifEmpty { null }
     Box(
         Modifier
             .size(u(56f))
             .clip(shape)
-            .background(
-                if (model != null) Brush.linearGradient(listOf(HiFi.palette.placeholder, HiFi.palette.placeholder))
-                else Brush.linearGradient(listOf(Color(station.brandColorStart), Color(station.brandColorEnd)))
-            ),
+            .background(Brush.linearGradient(listOf(Color(station.brandColorStart), Color(station.brandColorEnd)))),
         contentAlignment = Alignment.Center
     ) {
-        if (model != null) {
+        if (url != null) {
             AsyncImage(
-                model = ImageRequest.Builder(context).data(model).crossfade(true).browserUserAgent().build(),
+                model = ImageRequest.Builder(context).data(url).crossfade(true).build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            Text(station.name.take(1), color = Color.White, fontSize = u.sp(24f), fontWeight = FontWeight.ExtraBold)
+            Icon(Icons.Rounded.Radio, contentDescription = null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(u(28f)))
         }
     }
 }

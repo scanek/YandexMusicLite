@@ -45,7 +45,7 @@ import com.korenskoy.yandexmusic.presentation.main.components.SettingsActions
 import com.korenskoy.yandexmusic.presentation.main.components.SettingsPage
 import com.korenskoy.yandexmusic.presentation.main.components.SettingsSheet
 import com.korenskoy.yandexmusic.presentation.main.components.SettingsUiState
-import com.korenskoy.yandexmusic.presentation.main.components.TamperBannerOverlay
+// fork: tamper overlay removed
 import com.korenskoy.yandexmusic.presentation.player.FullScreenPlayer
 import com.korenskoy.yandexmusic.presentation.radio.RadioScreen
 import com.korenskoy.yandexmusic.ui.theme.YandexMusicTheme
@@ -196,8 +196,8 @@ class Screenshots1162Test {
     @Test fun settingsScheduleNight() { renderSettings(darkTheme = true); snap("settings_schedule_night") }
     @Test fun settingsScheduleDay() { renderSettings(darkTheme = false); snap("settings_schedule_day") }
 
-    @Test fun tamperNight() { show(darkTheme = true) { TamperBannerOverlay() }; snap("tamper_night") }
-    @Test fun tamperDay() { show(darkTheme = false) { TamperBannerOverlay() }; snap("tamper_day") }
+    // tamperNight/tamperDay removed in fork
+    // tamperDay removed in fork
 
     @Test
     @Config(sdk = [35], qualifiers = "w1280dp-h720dp-land-mdpi", application = Application::class)

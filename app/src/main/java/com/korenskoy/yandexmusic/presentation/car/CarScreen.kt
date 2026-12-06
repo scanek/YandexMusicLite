@@ -1,4 +1,4 @@
-package com.korenskoy.yandexmusic.presentation.car
+﻿package com.korenskoy.yandexmusic.presentation.car
 
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
@@ -301,11 +301,12 @@ fun CarScreen(
     // A station has no queue: the panel never stays open over one
     LaunchedEffect(isRadio) { if (isRadio) queueOpen = false }
     // A station leaves «Станции» open only while the radio plays
-    LaunchedEffect(isRadio) { if (!isRadio) stationsOpen = false }
+    val active = carSourceOf(source, isRadio)
+    val onRadioSource = active == CarSource.RADIO
+    LaunchedEffect(onRadioSource) { if (!onRadioSource) stationsOpen = false }
     val openStations = { tuneOpen = false; queueOpen = false; downloadsOpen = false; lyricsOpen = false; stationsOpen = true }
     val openQueue = { tuneOpen = false; downloadsOpen = false; lyricsOpen = false; queueOpen = true }
     val openTune = { queueOpen = false; downloadsOpen = false; lyricsOpen = false; tuneOpen = true }
-    val active = carSourceOf(source, isRadio)
     val nextCaption = when {
         source == PlaylistSource.VIBE && trackWaveSeed != null -> stringResource(R.string.car_next_track_wave)
         source == PlaylistSource.VIBE -> stringResource(R.string.car_next_wave)
@@ -317,8 +318,9 @@ fun CarScreen(
     } ?: when (active) {
         CarSource.WAVE -> stringResource(R.string.car_source_wave)
         CarSource.LIKED -> if (shuffled) stringResource(R.string.car_liked_shuffled) else stringResource(R.string.library_liked)
-        CarSource.RADIO -> if (radio?.onAir != null && radio.onAir in radio.favourites) stringResource(R.string.car_source_radio_favourites)
-        else stringResource(R.string.car_source_radio)
+        CarSource.RADIO -> radio?.let { r -> r.stations.firstOrNull { it.id == r.onAir }?.let { "Яндекс Радио · ${it.name}" } }
+            ?: if (radio?.onAir != null && radio.onAir in radio.favourites) stringResource(R.string.car_source_radio_favourites)
+            else stringResource(R.string.car_source_radio)
         CarSource.HITS -> stringResource(R.string.car_source_hits)
         CarSource.DOWNLOADED -> stringResource(R.string.local_title)
         else -> ""
@@ -606,8 +608,8 @@ fun CarScreen(
             onLike = { currentTrack?.let(onToggleLike) }, onDislike = { currentTrack?.let(onDislikeClick) },
             sources = sources, active = active, onSeek = onSeek, onExit = onExit,
             onOpenSettings = onOpenSettings, onVoiceSearch = onVoiceSearch, steeringWheelOnLeft = steeringWheelOnLeft,
-            onCoverClick = { if (isRadio && radio != null) openStations() else if (!isRadio) openQueue() },
-            coverDescription = stringResource(if (isRadio) R.string.car_stations else R.string.cd_ochered),
+            onCoverClick = { if (onRadioSource && radio != null) openStations() else if (!isRadio) openQueue() },
+            coverDescription = stringResource(if (onRadioSource) R.string.car_stations else R.string.cd_ochered),
             onAddToPlaylist = togglePlaylists.takeIf { canAdd }, playlistsOpen = playlistsOpen,
             repeatMode = repeatMode, onCycleRepeat = onCycleRepeat,
             shuffled = shuffled, onToggleShuffle = onToggleShuffle,
@@ -670,7 +672,7 @@ fun CarScreen(
                     }
                     val middle: @Composable () -> Unit = {
                         Column(Modifier.width(u(wide.middle)).fillMaxHeight()) {
-                            if (isRadio && radio != null) {
+                            if (onRadioSource && radio != null) {
                                 CarStationsList(u, radio, Modifier.weight(1f).fillMaxWidth())
                             } else if (isRadio) {
                                 Spacer(Modifier.weight(1f))
@@ -718,7 +720,7 @@ fun CarScreen(
                         val farAlpha by androidx.compose.animation.core.animateFloatAsState(if (panelOpen) 0f else 1f, HiFiMotion.standard(), label = "car_far")
                         // Faded under a panel: its «Очередь» or «Станции» out of reach for touch and the screen reader
                         Box(Modifier.weight(1f).fillMaxHeight().graphicsLayer { alpha = farAlpha }.hiddenUnder(panelOpen), contentAlignment = Alignment.Center) {
-                            if (isRadio && radio != null) {
+                            if (onRadioSource && radio != null) {
                                 Column(
                                     Modifier.fillMaxSize(),
                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -852,7 +854,7 @@ fun CarScreen(
                         showRepeatAndShuffle = showRepeatAndShuffle,
                         onShare = currentTrack?.takeIf { !it.isRadio && !it.isLocal }?.let { tr -> onShareClick?.let { share -> { share(tr) } } },
                         beforeDock = when {
-                            isRadio && radio != null && !stationsOpen -> { { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { StationsPill(u, radio.favourites.size, onClick = openStations) } } }
+                            onRadioSource && radio != null && !stationsOpen -> { { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { StationsPill(u, radio.favourites.size, onClick = openStations) } } }
                             isRadio || tuneOpen || downloadsOpen || playlistsOpen -> null
                             // A narrow split or very compact standing screen hides the four thumbnails so controls keep their room;
                             // standard portrait phones still show NextRow when the user chose it.

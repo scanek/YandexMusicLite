@@ -1,6 +1,7 @@
 package com.korenskoy.yandexmusic.data.player
 
 import android.app.Application
+import android.content.pm.PackageInfo
 import android.media.audiofx.AudioEffect
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -43,13 +44,11 @@ class EqualizerAnnounceTest {
         assertEquals("nothing while paused", 0, opened)
         playing.value = true
         assertEquals("the sound starts", 1, opened)
-        // The blink between two tracks (and the players swapping in a crossfade)
         clock += 30_000
         playing.value = false
         clock += 200
         playing.value = true
         assertEquals("a new track is not announced", 1, opened)
-        // A real pause: a call, the driver pressing pause
         clock += 10_000
         playing.value = false
         clock += SystemEqualizer.RESUME_GAP_MS
@@ -94,5 +93,18 @@ class EqualizerAnnounceTest {
         none.announce()
         none.close()
         assertEquals(0, shadowOf(app).broadcastIntents.size)
+    }
+
+    @Test
+    fun powerampEqualizerGetsTargetedSessionBroadcastWhenInstalled() {
+        val pkgInfo = PackageInfo().apply { packageName = SystemEqualizer.POWERAMP_EQUALIZER }
+        shadowOf(app.packageManager).installPackage(pkgInfo)
+        equalizer.announce()
+        val targeted = shadowOf(app).broadcastIntents.count {
+            it.action == AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION &&
+                it.`package` == SystemEqualizer.POWERAMP_EQUALIZER &&
+                it.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, 0) == 77
+        }
+        assertEquals(1, targeted)
     }
 }

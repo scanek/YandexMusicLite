@@ -223,7 +223,7 @@ class Screenshots1143Test {
         )
         val station = TrackDetailsDto(
             id = JsonPrimitive("radio_${stations[0].id}"), title = stations[0].name,
-            artists = listOf(ArtistDto(name = "Прямой эфир • ${stations[0].frequency}")), durationMs = 0, isRadio = true
+            artists = listOf(ArtistDto(name = stations[0].subtitle)), durationMs = 0, isRadio = true
         )
         CarScreen(
             currentTrack = station, isPlaying = true, likedTrackIds = emptySet(), onPlayPauseClick = {}, onNextClick = {},

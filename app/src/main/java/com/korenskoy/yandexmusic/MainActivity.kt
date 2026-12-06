@@ -63,7 +63,7 @@ import com.korenskoy.yandexmusic.data.download.DownloadStorage
 import com.korenskoy.yandexmusic.data.player.AppPresence
 import com.korenskoy.yandexmusic.data.player.MediaLibraryTree
 import com.korenskoy.yandexmusic.data.player.MusicService
-import com.korenskoy.yandexmusic.data.security.AppIntegrity
+// fork: no upstream integrity check
 import com.korenskoy.yandexmusic.domain.model.AppThemeMode
 import com.korenskoy.yandexmusic.domain.model.ThemePolicy
 import com.korenskoy.yandexmusic.domain.model.ThemeScheduleType
@@ -74,7 +74,7 @@ import com.korenskoy.yandexmusic.presentation.auth.AuthScreen
 import com.korenskoy.yandexmusic.presentation.hifi.HiFi
 import com.korenskoy.yandexmusic.presentation.main.MainScreen
 import com.korenskoy.yandexmusic.presentation.main.MainViewModel
-import com.korenskoy.yandexmusic.presentation.main.components.TamperBannerOverlay
+// fork: no tamper overlay
 import com.korenskoy.yandexmusic.presentation.splash.SplashScreen
 import com.korenskoy.yandexmusic.presentation.voice.VoiceInput
 import com.korenskoy.yandexmusic.ui.theme.YandexMusicTheme
@@ -203,7 +203,7 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         refreshMetricsIfChanged()
-        AppIntegrity.probeUi(applicationContext)
+        // Own fork build: integrity check disabled
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -251,7 +251,7 @@ class MainActivity : ComponentActivity() {
         val safeRightDp by settingsRepository.safeInsetRightDp.collectAsStateWithLifecycle(initialValue = 0)
         val safeTopDp by settingsRepository.safeInsetTopDp.collectAsStateWithLifecycle(initialValue = 0)
         val safeBottomDp by settingsRepository.safeInsetBottomDp.collectAsStateWithLifecycle(initialValue = 0)
-        val tampered by AppIntegrity.tampered.collectAsStateWithLifecycle()
+        val tampered = false
 
         var nowMinutes by remember { mutableIntStateOf(currentMinuteOfDay()) }
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -335,7 +335,7 @@ class MainActivity : ComponentActivity() {
                         // Skip the splash when the app is re-entered with a session already on screen
                         AppNavigation(skipSplash = restored, openPlayerSignal = openPlayerSignal, voiceSignal = voiceSignal, launch = launch, waveSignal = waveSignal, tabSignal = tabSignal)
                         if (tampered) {
-                            TamperBannerOverlay()
+                            // no tamper overlay in fork
                         }
                     }
                 }
@@ -355,7 +355,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshMetricsIfChanged()
-        AppIntegrity.probeUi(applicationContext)
+        // Own fork build: integrity check disabled
         val needsRehide = Build.VERSION.SDK_INT < Build.VERSION_CODES.R && latestFullscreenMode && !isInMultiWindowMode
         applySystemUi(latestDarkTheme, latestFullscreenMode, force = needsRehide)
     }
@@ -466,7 +466,7 @@ class MainActivity : ComponentActivity() {
         private const val KEY_LAUNCH = "launch"
 
         /** Listen for a track by voice now: the steering wheel's button through the head unit or a key-mapping app. */
-        const val ACTION_START_VOICE = "YandexMusicLite.KorenskoyR.START_VOICE"
+        const val ACTION_START_VOICE = "${BuildConfig.APPLICATION_ID}.START_VOICE"
 
         private const val REQUEST_WHEEL_VOICE = 7401
 

@@ -1,4 +1,4 @@
-package com.korenskoy.yandexmusic.data.player
+﻿package com.korenskoy.yandexmusic.data.player
 
 import android.util.Log
 import com.korenskoy.yandexmusic.data.download.OfflineCollections
@@ -100,10 +100,12 @@ class MediaLibraryTree @Inject constructor(
                 folder(PLAYLIST_PREFIX + playlist.kindString, playlist.title.orEmpty(), MediaMetadata.MEDIA_TYPE_PLAYLIST)
                     .withArtwork(playlist.coverUri.toCoverUrl(CoverSize.Medium))
             }
-            RADIO_ID -> radioRepository.getBuiltinStations().map { station ->
+            RADIO_ID -> radioRepository.getBuiltinStations().take(40).map { station ->
                 playable(
-                    RADIO_PREFIX + station.id, station.name, station.frequency,
-                    artwork = station.iconRes?.let { resourceUri(it) } ?: station.logoUrl.takeIf { it.isNotEmpty() }?.let(Uri::parse),
+                    RADIO_PREFIX + station.id,
+                    station.name,
+                    station.subtitle.ifBlank { station.category.title },
+                    artwork = station.logoUrl.takeIf { it.isNotEmpty() }?.let(Uri::parse),
                     mediaType = MediaMetadata.MEDIA_TYPE_RADIO_STATION
                 )
             }

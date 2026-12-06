@@ -1,4 +1,4 @@
-package com.korenskoy.yandexmusic.presentation
+﻿package com.korenskoy.yandexmusic.presentation
 
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
@@ -156,10 +156,11 @@ class LayoutSafetyTest {
     }
 
     @Test
-    fun testRadioStationResourceUriFormat() {
+    @Test
+    fun testYandexRadioUsesRotorStations() {
         val controllerFile = File(sourceDir, "data/player/PlaybackController.kt").readText()
-        assertTrue("PlaybackController must use BuildConfig.APPLICATION_ID for radio resource uri",
-            controllerFile.contains("android.resource://\${BuildConfig.APPLICATION_ID}/\$it"))
+        assertTrue("PlaybackController must route radio stations through Rotor wave queue",
+            controllerFile.contains("wave.switchTo(station.id)"))
         org.junit.Assert.assertFalse("PlaybackController must not hardcode old package name in resource uri",
             controllerFile.contains("android.resource://com.korenskoy.yandexmusic/"))
     }
@@ -205,8 +206,8 @@ class LayoutSafetyTest {
     @Test
     fun testApplicationIdMatchesUserRequirement() {
         val buildGradle = File("build.gradle.kts").readText()
-        assertTrue("build.gradle.kts must set applicationId = YandexMusicLite.KorenskoyR",
-            buildGradle.contains("applicationId = \"YandexMusicLite.KorenskoyR\""))
+        assertTrue("build.gradle.kts must set applicationId = ru.scanek.yandexmusiclite",
+            buildGradle.contains("applicationId = \"ru.scanek.yandexmusiclite\""))
     }
 
     @Test

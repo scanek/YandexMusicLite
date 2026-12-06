@@ -1,4 +1,4 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
+﻿<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Yandex Music Lite</string>
     <string name="account_management_upravlenie_akkauntami">Управление аккаунтами</string>
     <string name="account_management_pereklyuchenie_profiley_i_nastroyki">Переключение профилей и настройки входа</string>
@@ -994,4 +994,9 @@
     <string name="settings_storage_path_no_space">На этом накопителе нет свободного места</string>
     <string name="settings_storage_grant_all_files">Разрешить доступ к файлам</string>
     <string name="settings_storage_candidates">Найденные тома:</string>
+    <string name="radio_yandex_title">Яндекс Радио</string>
+    <string name="radio_yandex_badge">ЯНДЕКС РАДИО</string>
+    <string name="radio_search_hint">Поиск: жанр, настроение, эпоха…</string>
+    <string name="radio_empty_search">Станции по вашему запросу не найдены</string>
+    <string name="radio_refresh">Обновить станции</string>
 </resources>

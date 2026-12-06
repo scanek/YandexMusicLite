@@ -1,8 +1,7 @@
-package com.korenskoy.yandexmusic.data.player
+﻿package com.korenskoy.yandexmusic.data.player
 
-import com.korenskoy.yandexmusic.data.dto.R128Dto
+// removed unused R128Dto
 import kotlinx.coroutines.channels.Channel
-import com.korenskoy.yandexmusic.data.repository.RadioRules
 import android.os.SystemClock
 import com.korenskoy.yandexmusic.data.network.NetworkMonitor
 import com.korenskoy.yandexmusic.data.repository.PlayerRepositoryImpl
@@ -24,24 +23,24 @@ import com.korenskoy.yandexmusic.data.local.LocalMusicRepository
 import com.korenskoy.yandexmusic.data.reserve.RoadReserve
 import com.korenskoy.yandexmusic.data.reserve.ReservePolicy
 import com.korenskoy.yandexmusic.data.reserve.ReserveKeeper
-import com.korenskoy.yandexmusic.data.security.AppIntegrity
+// fork: no upstream integrity check
 import com.korenskoy.yandexmusic.utils.toCoverUrl
 import com.korenskoy.yandexmusic.R
 import androidx.core.net.toUri
 import android.content.Context
 import android.util.Log
 import android.widget.Toast
-import com.korenskoy.yandexmusic.BuildConfig
+// removed unused BuildConfig
 import com.korenskoy.yandexmusic.data.cache.PlaybackSnapshot
 import com.korenskoy.yandexmusic.data.cache.PlaybackStateStore
 import com.korenskoy.yandexmusic.data.cache.PlaylistCacheManager
-import com.korenskoy.yandexmusic.data.dto.ArtistDto
+// removed unused ArtistDto
 import com.korenskoy.yandexmusic.data.dto.TrackDetailsDto
 import com.korenskoy.yandexmusic.data.network.TrackDownloadManager
 import com.korenskoy.yandexmusic.data.network.TrackPreloadManager
 import com.korenskoy.yandexmusic.data.network.YandexMusicApi
 import com.korenskoy.yandexmusic.data.repository.RadioRepository
-import com.korenskoy.yandexmusic.domain.model.RadioCategory
+// Yandex Radio uses Rotor stations
 import com.korenskoy.yandexmusic.domain.model.RadioStation
 import com.korenskoy.yandexmusic.domain.repository.TrackBoost
 import com.korenskoy.yandexmusic.domain.model.RepeatMode
@@ -107,9 +106,8 @@ class PlaybackController @Inject constructor(
     private val _currentSource = MutableStateFlow(PlaylistSource.NONE)
     val currentSource: StateFlow<PlaylistSource> = _currentSource.asStateFlow()
 
-    /** The favourite stations: "next" and "previous" on the radio go round them (see [RadioRules.step]). */
-    private val favouriteStations: StateFlow<Set<String>> =
-        radioRepository.favoriteStationIds.stateIn(scope, SharingStarted.Eagerly, emptySet())
+    private val _currentRadioStation = MutableStateFlow<RadioStation?>(null)
+    val currentRadioStation: StateFlow<RadioStation?> = _currentRadioStation.asStateFlow()
 
     private val _currentPlaylist = MutableStateFlow<List<TrackDetailsDto>>(emptyList())
     val currentPlaylist: StateFlow<List<TrackDetailsDto>> = _currentPlaylist.asStateFlow()
@@ -235,7 +233,7 @@ class PlaybackController @Inject constructor(
     private fun blocked(): Boolean = plusMissing.value.also { if (it) Log.i(TAG, "No Plus: nothing plays") }
 
     init {
-        AppIntegrity.probePlayback(context)
+        // Own fork build: integrity check disabled
         // No Plus: what plays stops and the queue goes; a Play from a headset, the car or a widget finds nothing
         plusMissing.onEach { if (it) stopAndClear() }.launchIn(scope)
         combine(plusMissing, playerRepository.isPlaying) { missing, playing -> missing && playing }
@@ -256,9 +254,9 @@ class PlaybackController @Inject constructor(
             for (track in queue) {
                 val id = track.idString
                 if (track.isRadio) {
-                    val station = stationFor(id)
-                    val lufs = track.r128?.integrated ?: station?.loudness
-                    val talk = station?.category == RadioCategory.TALK
+                    val lufs = track.r128?.integrated
+                    // Yandex Radio tracks use standard track loudness
+                    val talk = false
                     when {
                         lufs != null && lufs < Loudness.QUIET_RADIO_THRESHOLD_LUFS -> {
                             val split = Loudness.splitFor(lufs, allowBoost = true)
@@ -298,7 +296,7 @@ class PlaybackController @Inject constructor(
         onGathered = { offered, heard -> if (offered > 0) journal.record(PlaybackJournal.Kind.WAVE_BATCH, valueMs = offered.toLong(), count = heard) },
         // Appended to the queue as it is now: tracks the user removed or moved stay that way
         onFresh = { fresh ->
-            if (_currentSource.value == PlaylistSource.VIBE) {
+            if (_currentSource.value.isWaveStream) {
                 _currentPlaylist.value = (_currentPlaylist.value + fresh).distinctBy { it.idString }
             }
         }
@@ -548,7 +546,10 @@ class PlaybackController @Inject constructor(
                     orderBeforeShuffle = null
                 }
             }
-            if (it != PlaylistSource.RADIO) radioRetryCount = 0
+            if (it != PlaylistSource.RADIO) {
+                radioRetryCount = 0
+                _currentRadioStation.value = null
+            }
             if (it == PlaylistSource.RADIO || it == PlaylistSource.VIBE) {
                 _repeatMode.value = RepeatMode.OFF
             }
@@ -557,8 +558,8 @@ class PlaybackController @Inject constructor(
         _currentTrack.value = track
         restoredPositionMs.value = startPositionMs
 
-        if (_currentSource.value != PlaylistSource.VIBE) wave.leave()
-        if (heardAgain && _currentSource.value == PlaylistSource.VIBE && track.isStreamed) {
+        if (!_currentSource.value.isWaveStream) wave.leave()
+        if (heardAgain && _currentSource.value.isWaveStream && track.isStreamed) {
             journal.record(PlaybackJournal.Kind.WAVE_REPEAT, track.title)
         }
         if (!track.isLocal) {
@@ -573,10 +574,10 @@ class PlaybackController @Inject constructor(
         effectivePlaylist.getOrNull(currentIndex + 1)?.let { prepareStandbyWhenSettled(it) }
 
         // Continuous queue auto-refill: fewer than 20 tracks left in My Wave
-        if (_currentSource.value == PlaylistSource.VIBE && effectivePlaylist.size - currentIndex <= 20) {
+        if (_currentSource.value.isWaveStream && effectivePlaylist.size - currentIndex <= 20) {
             wave.fetchMore()
         }
-        if (_currentSource.value == PlaylistSource.VIBE && track.isStreamed) {
+        if (_currentSource.value.isWaveStream && track.isStreamed) {
             sendRotorFeedback(RotorFeedback.TRACK_STARTED, track)
         }
 
@@ -593,11 +594,25 @@ class PlaybackController @Inject constructor(
             return
         }
         _currentSource.value = PlaylistSource.VIBE
+        ensureMyWaveActive()
         playTrack(trackId, waveList, PlaylistSource.VIBE)
     }
 
     /** Returns once the saved session (track, queue, position) is back, so "continue" has something to continue. */
     suspend fun awaitRestoredSession() = sessionRestored.await()
+
+    private fun ensureMyWaveActive() {
+        _currentRadioStation.value = null
+        if (wave.station != WaveQueue.MY_WAVE) {
+            _waveSeed.value = null
+            wave.switchTo(WaveQueue.MY_WAVE)
+            scope.launch {
+                val saved = cacheManager.loadWaveQueue(activeUserFolder)
+                if (wave.station == WaveQueue.MY_WAVE && wave.tracks.value.isEmpty()) wave.restore(saved)
+            }
+            loadWaveTuning()
+        }
+    }
 
     fun playMyVibe() {
         if (blocked()) return
@@ -608,6 +623,7 @@ class PlaybackController @Inject constructor(
         if (isOffline()) {
             isInitialVibeWaitJob?.cancel()
             _currentSource.value = PlaylistSource.VIBE
+        ensureMyWaveActive()
             _isStarting.value = true
             val request = ++startRequestId
             isInitialVibeWaitJob = scope.launch {
@@ -629,6 +645,7 @@ class PlaybackController @Inject constructor(
             return
         }
         _currentSource.value = PlaylistSource.VIBE
+        ensureMyWaveActive()
         val waveList = wave.tracks.value
         val unplayed = wave.firstUnplayed()
         if (unplayed != null) {
@@ -723,9 +740,33 @@ class PlaybackController @Inject constructor(
     }
 
     fun playRadioStation(station: RadioStation) {
-        val radioTrack = radioTrackFor(station)
-        playTrack(radioTrack.idString, listOf(radioTrack), PlaylistSource.RADIO)
+        if (blocked()) return
+        if (networkMonitor.isCurrentlyConnected() && blockedStreamHost != null) {
+            blockedStreamHost = null
+            blockedStreamHostAtMs = 0L
+        }
+        _currentRadioStation.value = station
+        _waveSeed.value = null
         scope.launch { radioRepository.setLastStation(station.id) }
+        if (isOffline()) {
+            playOfflineMix(ReturnPoint(PlaylistSource.RADIO, emptyList(), null))
+            return
+        }
+        _currentSource.value = PlaylistSource.RADIO
+        wave.switchTo(station.id)
+        loadWaveTuning()
+        val request = ++startRequestId
+        _isStarting.value = true
+        wave.fetchMore { _ ->
+            if (request != startRequestId) return@fetchMore
+            val next = wave.firstUnplayed() ?: wave.tracks.value.firstOrNull()
+            if (next != null) {
+                playTrack(next.idString, wave.tracks.value, PlaylistSource.RADIO, chosen = false)
+            } else {
+                _isStarting.value = false
+                showMessage(context.getString(R.string.msg_station_unavailable))
+            }
+        }
     }
 
     fun togglePlayPause() {
@@ -818,13 +859,13 @@ class PlaybackController @Inject constructor(
             return
         }
         if (current.isRadio) {
-            stepRadioStation(current, +1)
+        if (current.isRadio) return
             return
         }
         if (returnFromOfflineMix()) return
 
         val currentId = current.idString
-        if (_currentSource.value == PlaylistSource.VIBE && sendFeedback) {
+        if (_currentSource.value.isWaveStream && sendFeedback) {
             val playedSeconds = progress.value / 1000.0
             sendRotorFeedback(if (isAuto) RotorFeedback.TRACK_FINISHED else RotorFeedback.SKIP, current, playedSeconds)
         }
@@ -869,7 +910,7 @@ class PlaybackController @Inject constructor(
     fun playPrev() {
         val current = _currentTrack.value ?: return
         if (current.isRadio) {
-            stepRadioStation(current, -1)
+        if (current.isRadio) return
             return
         }
         val playlist = _currentPlaylist.value
@@ -879,7 +920,7 @@ class PlaybackController @Inject constructor(
     }
 
     fun loadMoreQueue() {
-        if (_currentSource.value == PlaylistSource.VIBE) wave.fetchMore()
+        if (_currentSource.value.isWaveStream) wave.fetchMore()
     }
 
     fun reorderQueue(from: Int, to: Int) {
@@ -1030,7 +1071,7 @@ class PlaybackController @Inject constructor(
     /** The wave starts over after the current track: same station, fresh tracks. */
     private fun restartWaveAfterCurrent() {
         wave.switchTo(wave.station)
-        if (_currentSource.value == PlaylistSource.VIBE) {
+        if (_currentSource.value.isWaveStream) {
             _currentPlaylist.value = listOfNotNull(_currentTrack.value?.takeIf { !it.isRadio })
             playerRepository.dropStandby()
         }
@@ -1055,6 +1096,7 @@ class PlaybackController @Inject constructor(
         _waveTuning.value = WaveTuning()
         if (current?.idString == track.idString) {
             _currentSource.value = PlaylistSource.VIBE
+        ensureMyWaveActive()
             returnPoint = null
             _currentPlaylist.value = listOf(current)
             playerRepository.dropStandby()
@@ -1078,7 +1120,7 @@ class PlaybackController @Inject constructor(
             wave.switchTo(WaveQueue.MY_WAVE, saved)
             _waveTuning.value = WaveTuning()
             loadWaveTuning()
-            if (_currentSource.value == PlaylistSource.VIBE) {
+            if (_currentSource.value.isWaveStream) {
                 _currentPlaylist.value = (listOfNotNull(current) + saved).distinctBy { it.idString }
                 playerRepository.dropStandby()
                 prepareNextTrackInQueue()
@@ -1203,12 +1245,7 @@ class PlaybackController @Inject constructor(
         _isOriginalVersion.value = false
 
         if (track.isRadio) {
-            val station = stationFor(trackId)
-            if (station == null) {
-                _isStarting.value = false
-                return
-            }
-            playerRepository.playTrack(trackId, station.streamUrl, title, artist, coverUrl, crossfade, 0L, track.albums.firstOrNull()?.title)
+            _isStarting.value = false
             return
         }
         if (track.isLocal) {
@@ -1623,7 +1660,7 @@ class PlaybackController @Inject constructor(
                     waitingForConnection = false
                     play()
                 }
-                if (state == LinkState.GOOD && returnPoint?.source == PlaylistSource.VIBE) {
+                if (state == LinkState.GOOD && returnPoint?.source?.isWaveStream == true) {
                     returnFromOfflineMix()
                 }
                 // Soon at first (a short drop), then every half-minute
@@ -1646,14 +1683,14 @@ class PlaybackController @Inject constructor(
         val point = returnPoint ?: return false
         // The server answers (a weak link too: the trial tells), and not too soon after a failed return
         if (currentLink() == LinkState.NONE || !streamReturn.mayTry()) return false
-        if (point.source == PlaylistSource.VIBE) {
-            // Back to the wave only with something new in it; otherwise it is asked again and the mix plays on
+        if (point.source.isWaveStream) {
             if (wave.firstUnplayed() == null) {
                 wave.fetchMore()
                 return false
             }
             returnPoint = null
-            playMyVibe()
+            val radio = _currentRadioStation.value
+            if (point.source == PlaylistSource.RADIO && radio != null) playRadioStation(radio) else playMyVibe()
             onTrial(point)
             return true
         }
@@ -1976,7 +2013,7 @@ class PlaybackController @Inject constructor(
         val currentIndex = playlist.indexOfFirst { it.idString == current.idString }
 
         // Proactively refill the wave while 10 tracks are still ahead: the "next up" shelf never runs dry
-        if (_currentSource.value == PlaylistSource.VIBE && playlist.size - currentIndex <= 10) {
+        if (_currentSource.value.isWaveStream && playlist.size - currentIndex <= 10) {
             wave.fetchMore()
         }
 
@@ -2104,25 +2141,6 @@ class PlaybackController @Inject constructor(
         }
     }
 
-    private fun stepRadioStation(current: TrackDetailsDto, step: Int) {
-        val stations = radioRepository.getBuiltinStations()
-        RadioRules.step(stations, favouriteStations.value, current.idString.removePrefix("radio_"), step)?.let(::playRadioStation)
-    }
-
-    private fun stationFor(trackId: String): RadioStation? =
-        radioRepository.getBuiltinStations().firstOrNull { "radio_${it.id}" == trackId }
-
-    private fun radioTrackFor(station: RadioStation) = TrackDetailsDto(
-        id = JsonPrimitive("radio_${station.id}"),
-        title = station.name,
-        artists = listOf(ArtistDto(id = JsonPrimitive("0"), name = listOfNotNull(context.getString(R.string.radio_live_frequency, station.frequency), station.format).joinToString(" • "))),
-        coverUri = station.iconRes?.let { "android.resource://${BuildConfig.APPLICATION_ID}/$it" } ?: station.logoUrl.ifEmpty { null },
-        durationMs = 0,
-        isRadio = true,
-        // The station's own loudness: normalized like a track (louder than the wave after it before)
-        r128 = station.loudness?.let { R128Dto(integrated = it) }
-    )
-
     private suspend fun persistSession() {
         val current = _currentTrack.value ?: return
         val queue = _currentPlaylist.value
@@ -2135,7 +2153,9 @@ class PlaybackController @Inject constructor(
                 currentTrackId = current.idString,
                 positionMs = progress.value,
                 waveSeed = _waveSeed.value.takeIf { _currentSource.value == PlaylistSource.VIBE },
-                shuffled = _shuffled.value
+                shuffled = _shuffled.value,
+                radioStationId = _currentRadioStation.value?.id?.takeIf { _currentSource.value == PlaylistSource.RADIO },
+                radioStationName = _currentRadioStation.value?.name?.takeIf { _currentSource.value == PlaylistSource.RADIO }
             )
         )
     }
@@ -2155,13 +2175,19 @@ class PlaybackController @Inject constructor(
 
         val source = runCatching { PlaylistSource.valueOf(snapshot.source) }.getOrDefault(PlaylistSource.NONE)
         // isRadio is @Transient, so it is rebuilt from the id prefix.
-        val queue = snapshot.queue.map { if (it.idString.startsWith("radio_")) it.copy(isRadio = true) else it }
+        val queue = snapshot.queue.filterNot { it.idString.startsWith("radio_") }
         val track = queue.firstOrNull { it.idString == snapshot.currentTrackId } ?: return
-        // A wave by a track goes on from where it was, with its own upcoming tracks
         val seed = snapshot.waveSeed?.takeIf { source == PlaylistSource.VIBE }
+        val radioId = snapshot.radioStationId?.takeIf { source == PlaylistSource.RADIO }
         if (seed != null) {
             wave.switchTo(WaveQueue.trackStation(seed.idString), queue.dropWhile { it.idString != track.idString }.drop(1))
             _waveSeed.value = seed
+            loadWaveTuning()
+        } else if (radioId != null) {
+            val station = radioRepository.getBuiltinStations().firstOrNull { it.id == radioId }
+                ?: RadioStation(id = radioId, name = snapshot.radioStationName ?: context.getString(R.string.car_source_radio))
+            _currentRadioStation.value = station
+            wave.switchTo(radioId, queue.dropWhile { it.idString != track.idString }.drop(1))
             loadWaveTuning()
         }
         // Shown paused, like Apple Music: Play continues from the saved position.

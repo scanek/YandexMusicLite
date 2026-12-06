@@ -93,7 +93,7 @@ class UpdateRequestsTest {
     fun downloadingTheApkSendsNoToken() = runBlocking {
         val manager = GitHubUpdateManager(context, update.answering("apk"))
 
-        val result = manager.downloadApk("https://github.com/KorenskoyR/YandexMusicLite/releases/download/v1/a.apk", APK_SHA256) {}
+        val result = manager.downloadApk("https://github.com/scanek/YandexMusicLite/releases/download/v1/a.apk", APK_SHA256) {}
 
         assertEquals("the file still arrives and passes the checksum", "apk", result.getOrThrow().readText())
         val request = sent.single()

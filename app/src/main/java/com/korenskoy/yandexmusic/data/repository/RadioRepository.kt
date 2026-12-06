@@ -1,20 +1,35 @@
 package com.korenskoy.yandexmusic.data.repository
 
-import androidx.datastore.preferences.core.stringPreferencesKey
-import dagger.hilt.android.qualifiers.ApplicationContext
 import android.content.Context
+import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.korenskoy.yandexmusic.R
+import com.korenskoy.yandexmusic.data.dto.RotorStationEntryDto
+import com.korenskoy.yandexmusic.data.network.YandexMusicApi
 import com.korenskoy.yandexmusic.domain.model.RadioCategory
 import com.korenskoy.yandexmusic.domain.model.RadioStation
+import com.korenskoy.yandexmusic.utils.CoverSize
+import com.korenskoy.yandexmusic.utils.toCoverUrl
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import androidx.datastore.preferences.core.emptyPreferences
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import java.io.File
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -23,127 +38,229 @@ private val Context.radioDataStore: DataStore<Preferences> by preferencesDataSto
 
 @Singleton
 class RadioRepository @Inject constructor(
-    @ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context,
+    private val api: YandexMusicApi?,
+    private val json: Json
 ) {
-    private val FAVORITES_KEY = stringSetPreferencesKey("favorite_station_ids")
-    private val LAST_KEY = stringPreferencesKey("last_station_id")
+    constructor(context: Context) : this(context, null, Json { ignoreUnknownKeys = true })
+
+    private val favoritesKey = stringSetPreferencesKey("favorite_station_ids")
+    private val lastKey = stringPreferencesKey("last_station_id")
+    private val cacheFile: File get() = File(context.filesDir, CACHE_FILE_NAME)
+
+    private val _stations = MutableStateFlow(loadCachedOrBuiltin())
+    val stations: StateFlow<List<RadioStation>> = _stations.asStateFlow()
+
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _loadFailed = MutableStateFlow(false)
+    val loadFailed: StateFlow<Boolean> = _loadFailed.asStateFlow()
 
     /** The station that played last: «Радио» in the car starts it again. */
     val lastStationId: Flow<String?> = context.radioDataStore.data
         .catch { exception -> if (exception is IOException) emit(emptyPreferences()) else throw exception }
-        .map { prefs -> prefs[LAST_KEY] }
+        .map { prefs -> prefs[lastKey] }
 
     suspend fun setLastStation(stationId: String) {
-        context.radioDataStore.edit { prefs -> prefs[LAST_KEY] = stationId }
+        context.radioDataStore.edit { prefs -> prefs[lastKey] = stationId }
     }
 
     val favoriteStationIds: Flow<Set<String>> = context.radioDataStore.data
         .catch { exception ->
-            if (exception is IOException) {
-                emit(emptyPreferences())
-            } else {
-                throw exception
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { prefs -> prefs[favoritesKey] ?: emptySet() }
+
+    /**
+     * Current station list: cached/API stations if fetched, otherwise curated Yandex Radio fallback stations.
+     */
+    fun getBuiltinStations(): List<RadioStation> = _stations.value.ifEmpty { curatedStations() }
+
+    /**
+     * Fetches personalized dashboard recommendations + the full Yandex Radio Rotor catalog.
+     * Operates strictly over Yandex Music API endpoints (whitelist-friendly, high quality).
+     */
+    suspend fun refreshStations() {
+        val remote = api ?: return
+        if (_isLoading.value) return
+        _isLoading.value = true
+        _loadFailed.value = false
+        try {
+            val merged = withContext(Dispatchers.IO) {
+                coroutineScope {
+                    val dashboardDeferred = async { runCatching { remote.getRotorStationsDashboard().result?.stations.orEmpty() }.getOrNull() }
+                    val listDeferred = async { runCatching { remote.getRotorStationsList().result.orEmpty() }.getOrNull() }
+                    val dashboard = dashboardDeferred.await()
+                    val all = listDeferred.await()
+                    if (dashboard == null && all == null) {
+                        null
+                    } else {
+                        mergeStations(dashboard.orEmpty(), all.orEmpty())
+                    }
+                }
             }
+            if (!merged.isNullOrEmpty()) {
+                _stations.value = merged
+                saveCache(merged)
+            } else {
+                _loadFailed.value = true
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to refresh Yandex Radio stations", e)
+            _loadFailed.value = true
+        } finally {
+            _isLoading.value = false
         }
-        .map { prefs ->
-            prefs[FAVORITES_KEY] ?: emptySet()
-        }
-
-    // Bundled logos come from verified sources: the stations' official sites, the Radio Record stations API
-    // and the logo files of the stations' own Wikipedia articles. A station without a logo
-    // (iconRes = null, empty logoUrl) shows its initial on the brand colours.
-    fun getBuiltinStations(): List<RadioStation> {
-        return listOf(
-            // POPULAR
-            RadioStation("evropa_plus", "Европа Плюс", "106.2 FM", "http://ep256.hostingradio.ru:8052/europaplus256.mp3", "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1d/Europa_Plus_Logo.svg/1024px-Europa_Plus_Logo.svg.png", RadioCategory.POPULAR, iconRes = R.drawable.radio_evropa_plus, brandColorStart = 0xFF1E3A8A, brandColorEnd = 0xFF7C3AED, loudness = -16.3, format = "MP3 128"),
-            RadioStation("novoe_radio", "Новое Радио", "98.4 FM", "http://icecast.newradio.cdnvideo.ru/newradio3", "", RadioCategory.POPULAR, iconRes = R.drawable.radio_novoe_radio, brandColorStart = 0xFFB91C1C, brandColorEnd = 0xFFF59E0B, loudness = -11.0, format = "MP3 128"),
-            RadioStation("like_fm", "Like FM", "87.9 FM", "https://hls-01-gpm.hostingradio.ru/likefm495/playlist.m3u8", "", RadioCategory.POPULAR, iconRes = R.drawable.radio_like_fm, brandColorStart = 0xFFBE185D, brandColorEnd = 0xFF8B5CF6, loudness = -11.1, format = "AAC 128"),
-            RadioStation("rus_radio", "Русское Радио", "105.7 FM", "https://rusradio.hostingradio.ru/rusradio96.aacp", "https://upload.wikimedia.org/wikipedia/ru/0/07/Russkoe_radio_logo.png", RadioCategory.POPULAR, iconRes = R.drawable.radio_rus_radio, brandColorStart = 0xFF991B1B, brandColorEnd = 0xFFE11D48, loudness = -9.4, format = "AAC 96"),
-            RadioStation("energy", "Energy (NRJ)", "104.2 FM", "https://gpm.hostingradio.ru/gpm-energyfm495.aacp", "https://upload.wikimedia.org/wikipedia/commons/0/07/NRJ_logo.png", RadioCategory.POPULAR, iconRes = R.drawable.radio_energy, brandColorStart = 0xFF1F2937, brandColorEnd = 0xFFEAB308, loudness = -12.2, format = "AAC 96"),
-            RadioStation("avtoradio", "Авторадио", "90.3 FM", "https://hls-01-gpm.hostingradio.ru/avtoradio495/playlist.m3u8", "https://upload.wikimedia.org/wikipedia/ru/5/52/Avtoradio_logo_2022.png", RadioCategory.POPULAR, iconRes = R.drawable.radio_avtoradio, brandColorStart = 0xFF1E40AF, brandColorEnd = 0xFF06B6D4, loudness = -12.0, format = "AAC 128"),
-            RadioStation("hit_fm", "Хит FM", "107.4 FM", "http://hitfm.hostingradio.ru/hitfm96.aacp", "https://upload.wikimedia.org/wikipedia/ru/b/b3/Hit_fm_logo.png", RadioCategory.POPULAR, iconRes = R.drawable.radio_hit_fm, brandColorStart = 0xFFDB2777, brandColorEnd = 0xFFF97316, loudness = -9.4, format = "AAC 96"),
-            RadioStation("rus_wave", "Русская Волна", "Internet", "https://ru1.volna.top/RuWave128", "", RadioCategory.POPULAR, iconRes = R.drawable.radio_rus_wave, brandColorStart = 0xFF103A88, brandColorEnd = 0xFF0E94B8, loudness = -8.3, format = "MP3 128"),
-            RadioStation("marusya_fm", "Маруся ФМ", "91.4 FM", "https://radio-holding.ru:9433/marusya_default", "", RadioCategory.POPULAR, iconRes = R.drawable.radio_marusya_fm, brandColorStart = 0xFFBA1C60, brandColorEnd = 0xFFF26634, loudness = -7.8, format = "MP3 128"),
-            RadioStation("pilot_fm", "Радио Пилот", "100.4 FM", "https://online.pilotfm.ru/pilot", "", RadioCategory.POPULAR, iconRes = R.drawable.radio_pilot_fm, brandColorStart = 0xFF123256, brandColorEnd = 0xFFF07A24, loudness = -12.8, format = "MP3 128"),
-
-            // DANCE
-            RadioStation("record", "Radio Record", "98.4 FM", "https://radiorecord.hostingradio.ru/rr_main96.aacp", "", RadioCategory.DANCE, iconRes = R.drawable.radio_record, brandColorStart = 0xFF431407, brandColorEnd = 0xFFF97316, loudness = -7.8, format = "AAC 96"),
-            RadioStation("record_mf", "Record Маятник Фуко", "Internet", "https://radiorecord.hostingradio.ru/mf96.aacp", "", RadioCategory.DANCE, iconRes = R.drawable.radio_record_mf, brandColorStart = 0xFF181236, brandColorEnd = 0xFFBE3076, loudness = -7.6, format = "AAC 96"),
-            RadioStation("dfm", "DFM", "101.2 FM", "https://dfm.hostingradio.ru/dfm96.aacp", "https://upload.wikimedia.org/wikipedia/ru/b/b5/DFM_logo.png", RadioCategory.DANCE, iconRes = R.drawable.radio_dfm, brandColorStart = 0xFF14532D, brandColorEnd = 0xFF84CC16, loudness = -9.4, format = "AAC 96"),
-            RadioStation("record_deep", "Record Deep", "Internet", "https://radiorecord.hostingradio.ru/deep96.aacp", "", RadioCategory.DANCE, iconRes = R.drawable.radio_record_deep, brandColorStart = 0xFF0F172A, brandColorEnd = 0xFF4338CA, loudness = -9.9, format = "AAC 96"),
-            RadioStation("record_chillout", "Record Chillout", "Internet", "https://radiorecord.hostingradio.ru/chil96.aacp", "", RadioCategory.DANCE, iconRes = R.drawable.radio_record_chillout, brandColorStart = 0xFF134E4A, brandColorEnd = 0xFF06B6D4, loudness = -10.2, format = "AAC 96"),
-            RadioStation("record_russian_mix", "Record Russian Mix", "Internet", "https://radiorecord.hostingradio.ru/rus96.aacp", "", RadioCategory.DANCE, iconRes = R.drawable.radio_record_russian_mix, brandColorStart = 0xFF7F1D1D, brandColorEnd = 0xFFF97316, loudness = -7.6, format = "AAC 96"),
-            RadioStation("dfm_disco_90", "DFM Диско 90-х", "Internet", "https://dfm-disc90.hostingradio.ru/disc9096.aacp", "", RadioCategory.DANCE, iconRes = R.drawable.radio_dfm_disco_90, brandColorStart = 0xFF1E3A8A, brandColorEnd = 0xFFDB2777, loudness = -8.7, format = "AAC 96"),
-            RadioStation("studio_21", "Studio 21", "89.9 FM", "https://stream.studio21.ru/studio2196.aacp", "", RadioCategory.DANCE, iconRes = R.drawable.radio_studio_21, brandColorStart = 0xFF450A0A, brandColorEnd = 0xFFDC2626, loudness = -11.6, format = "AAC 96"),
-
-            // ROCK
-            RadioStation("maximum", "Радио MAXIMUM", "103.7 FM", "https://maximum.hostingradio.ru/maximum96.aacp", "https://upload.wikimedia.org/wikipedia/ru/8/89/Radio_Maximum_logo.png", RadioCategory.ROCK, iconRes = R.drawable.radio_maximum, brandColorStart = 0xFF450A0A, brandColorEnd = 0xFFB91C1C, loudness = -9.4, format = "AAC 96"),
-            RadioStation("nashe_radio", "Наше Радио", "101.7 FM", "https://nashe1.hostingradio.ru/nashe-256", "", RadioCategory.ROCK, iconRes = R.drawable.radio_nashe_radio, brandColorStart = 0xFF7F1D1D, brandColorEnd = 0xFFEA580C, loudness = -8.3, format = "MP3 256"),
-            RadioStation("nashe_20", "Наше 2.0", "Internet", "https://nashe1.hostingradio.ru/nashe20-256", "", RadioCategory.ROCK, iconRes = R.drawable.radio_nashe_20, brandColorStart = 0xFF991B1B, brandColorEnd = 0xFFF97316, loudness = -9.0, format = "MP3 256"),
-            RadioStation("rock_fm", "Rock FM", "95.2 FM", "http://nashe.streamr.ru/rock-256", "", RadioCategory.ROCK, iconRes = R.drawable.radio_rock_fm, brandColorStart = 0xFF111827, brandColorEnd = 0xFF4B5563, loudness = -8.8, format = "MP3 256"),
-            RadioStation("radio_ultra", "Radio Ultra", "Internet", "http://nashe.streamr.ru/ultra-256", "", RadioCategory.ROCK, iconRes = R.drawable.radio_radio_ultra, brandColorStart = 0xFF312E81, brandColorEnd = 0xFF7C3AED, loudness = -7.1, format = "MP3 256"),
-            RadioStation("rus_rock", "Радио Русский Рок", "Internet", "https://rock.volna.top/RusRock", "", RadioCategory.ROCK, iconRes = R.drawable.radio_rus_rock, brandColorStart = 0xFF14161C, brandColorEnd = 0xFFA51E24, loudness = -9.4, format = "MP3 128"),
-            RadioStation("record_rock", "Радио Рок", "Internet", "https://radiorecord.hostingradio.ru/rock96.aacp", "", RadioCategory.ROCK, iconRes = R.drawable.radio_record_rock, brandColorStart = 0xFF16161A, brandColorEnd = 0xFFDC4A1C, loudness = -9.2, format = "AAC 96"),
-
-            // RETRO
-            RadioStation("retro_fm", "Ретро FM", "88.3 FM", "https://retro.hostingradio.ru:8043/retro256.mp3", "https://upload.wikimedia.org/wikipedia/ru/5/55/Retro_FM_logo.png", RadioCategory.RETRO, iconRes = R.drawable.radio_retro_fm, brandColorStart = 0xFF713F12, brandColorEnd = 0xFFEAB308, loudness = -14.2, format = "MP3 128"),
-            RadioStation("dorojnoe", "Дорожное Радио", "96.0 FM", "https://europaplussrc.hostingradio.ru:8014/dorognoe320.mp3", "", RadioCategory.RETRO, iconRes = R.drawable.radio_dorojnoe, brandColorStart = 0xFF14532D, brandColorEnd = 0xFF84CC16, loudness = -12.6, format = "MP3 320"),
-            RadioStation("radio_7", "Радио 7", "104.7 FM", "http://radio7server.streamr.ru:8040/radio7256.mp3", "https://upload.wikimedia.org/wikipedia/ru/3/30/Radio_7_logo.png", RadioCategory.RETRO, iconRes = R.drawable.radio_radio_7, brandColorStart = 0xFF1E3A8A, brandColorEnd = 0xFFD97706, loudness = -13.4, format = "MP3 128"),
-            RadioStation("radio_dacha", "Радио Дача", "92.4 FM", "https://listen.vdfm.ru:8000/dacha", "https://upload.wikimedia.org/wikipedia/ru/2/23/Radio_Dacha_logo.png", RadioCategory.RETRO, iconRes = R.drawable.radio_radio_dacha, brandColorStart = 0xFF064E3B, brandColorEnd = 0xFF10B981, loudness = -10.6, format = "MP3 128"),
-            RadioStation("shanson", "Радио Шансон", "103.0 FM", "http://chanson.hostingradio.ru:8041/chanson128.mp3", "", RadioCategory.RETRO, iconRes = R.drawable.radio_shanson, brandColorStart = 0xFF78350F, brandColorEnd = 0xFFD97706, loudness = -24.4, format = "MP3 128"),
-            RadioStation("radio_vanya", "Радио Ваня", "100.1 FM", "http://icecast-radiovanya.cdnvideo.ru/radiovanya", "", RadioCategory.RETRO, iconRes = R.drawable.radio_radio_vanya, brandColorStart = 0xFF1D4ED8, brandColorEnd = 0xFFFBBF24, loudness = -7.7, format = "AAC 64"),
-            RadioStation("miliceiskaya", "Милицейская волна", "107.8 FM", "http://radiomv.hostingradio.ru/radiomv256.mp3", "", RadioCategory.RETRO, iconRes = R.drawable.radio_miliceiskaya, brandColorStart = 0xFF10265E, brandColorEnd = 0xFF2460C0, loudness = -8.4, format = "MP3 256"),
-            RadioStation("rodnyh_dorog", "Радио Родных Дорог", "Internet", "https://stream1.radiord.ru:8000/live128.mp3", "", RadioCategory.RETRO, iconRes = R.drawable.radio_rodnyh_dorog, brandColorStart = 0xFF164A30, brandColorEnd = 0xFF3E9E5C, loudness = -9.4, format = "MP3 128"),
-
-            // RELAX
-            RadioStation("relax_fm", "Relax FM", "90.8 FM", "https://gpm.hostingradio.ru/gpm-relaxfm495.aacp", "https://upload.wikimedia.org/wikipedia/ru/4/4b/Relax_FM_logo.png", RadioCategory.RELAX, iconRes = R.drawable.radio_relax_fm, brandColorStart = 0xFF064E3B, brandColorEnd = 0xFF14B8A6, loudness = -11.7, format = "AAC 96"),
-            RadioStation("monte_carlo", "Радио Monte Carlo", "102.1 FM", "https://montecarlo.hostingradio.ru/montecarlo96.aacp", "https://upload.wikimedia.org/wikipedia/ru/c/ca/Monte_Carlo_logo.png", RadioCategory.RELAX, iconRes = R.drawable.radio_monte_carlo, brandColorStart = 0xFF334155, brandColorEnd = 0xFF94A3B8, loudness = -10.3, format = "AAC 96"),
-            RadioStation("radio_jazz", "Радио Jazz", "89.1 FM", "http://nashe.streamr.ru/jazz-256", "", RadioCategory.RELAX, iconRes = R.drawable.radio_radio_jazz, brandColorStart = 0xFF451A03, brandColorEnd = 0xFFD97706, loudness = -10.6, format = "MP3 256"),
-            RadioStation("radio_kultura", "Радио Культура", "91.6 FM", "http://icecast-vgtrk.cdnvideo.ru/kulturafm_mp3_192kbps", "", RadioCategory.RELAX, iconRes = R.drawable.radio_radio_kultura, brandColorStart = 0xFF581C87, brandColorEnd = 0xFF9333EA, loudness = -24.9, format = "MP3 192"),
-            RadioStation("shokolad", "Радио Шоколад", "98.0 FM", "https://choco.hostingradio.ru:10010/fm", "", RadioCategory.RELAX, iconRes = R.drawable.radio_shokolad, brandColorStart = 0xFF381E12, brandColorEnd = 0xFF8A4C2A, loudness = -11.1, format = "MP3 128"),
-            RadioStation("dlya_dvoih", "Радио для двоих", "90.6 FM", "https://icecast-radiofortwo.cdnvideo.ru/radiofortwo", "", RadioCategory.RELAX, iconRes = R.drawable.radio_dlya_dvoih, brandColorStart = 0xFF6E184E, brandColorEnd = 0xFFDE447C, loudness = -8.3, format = "AAC 96"),
-
-            // TALK
-            RadioStation("comedy_radio", "Comedy Radio", "102.5 FM", "http://23.105.238.4/gpm-comedyradio495.aacp", "https://upload.wikimedia.org/wikipedia/ru/f/f6/Comedy_Radio_logo.png", RadioCategory.TALK, iconRes = R.drawable.radio_comedy_radio, brandColorStart = 0xFF991B1B, brandColorEnd = 0xFFEAB308, loudness = -11.8, format = "AAC 96"),
-            RadioStation("vesti_fm", "Вести FM", "97.6 FM", "http://icecast-vgtrk.cdnvideo.ru/vestifm_mp3_192kbps", "", RadioCategory.TALK, iconRes = R.drawable.radio_vesti_fm, brandColorStart = 0xFF1E3A8A, brandColorEnd = 0xFF3B82F6, loudness = -24.2, format = "MP3 192"),
-            RadioStation("mayak", "Радио Маяк", "103.4 FM", "http://icecast-vgtrk.cdnvideo.ru/mayakfm_mp3_192kbps", "", RadioCategory.TALK, iconRes = R.drawable.radio_mayak, brandColorStart = 0xFF7F1D1D, brandColorEnd = 0xFF1D4ED8, loudness = -24.9, format = "MP3 192"),
-            RadioStation("humor_fm", "Юмор FM", "88.7 FM", "https://gpm.hostingradio.ru/gpm-humorfm495.aacp", "", RadioCategory.TALK, iconRes = R.drawable.radio_humor_fm, brandColorStart = 0xFFB45309, brandColorEnd = 0xFFFCD34D, loudness = -10.0, format = "AAC 96"),
-            RadioStation("radio_zvezda", "Радио Звезда", "95.6 FM", "https://icecast-zvezda.mediacdn.ru/radio/zvezda/zvezda_128", "", RadioCategory.TALK, iconRes = R.drawable.radio_radio_zvezda, brandColorStart = 0xFF991B1B, brandColorEnd = 0xFFEF4444, loudness = -12.5, format = "MP3 128"),
-            RadioStation("sputnik", "Радио Спутник", "91.2 FM", "https://icecast-rian.cdnvideo.ru/voicerus", "", RadioCategory.TALK, iconRes = R.drawable.radio_sputnik, brandColorStart = 0xFF182444, brandColorEnd = 0xFF3476D6, loudness = -21.6, format = "MP3 128"),
-            RadioStation("business_fm", "Business FM", "87.5 FM", "http://bfm.hostingradio.ru:8004/fm", "", RadioCategory.TALK, iconRes = R.drawable.radio_business_fm, brandColorStart = 0xFF064E3B, brandColorEnd = 0xFF10B981, loudness = -12.0, format = "MP3 256"),
-            RadioStation("radio_kp", "Радио КП", "97.2 FM", "https://kpradio.hostingradio.ru:8000/128", "", RadioCategory.TALK, iconRes = R.drawable.radio_radio_kp, brandColorStart = 0xFF7F1D1D, brandColorEnd = 0xFFF87171, loudness = -13.7, format = "MP3 128"),
-            RadioStation("radio_rossii", "Радио России", "97.6 FM", "http://icecast.vgtrk.cdnvideo.ru/rrzonam_mp3_128kbps", "", RadioCategory.TALK, iconRes = R.drawable.radio_radio_rossii, brandColorStart = 0xFF1E3A8A, brandColorEnd = 0xFF60A5FA, loudness = -23.8, format = "MP3 128")
-        )
     }
 
     suspend fun addFavorite(stationId: String) {
         context.radioDataStore.edit { prefs ->
-            val currentFavorites = prefs[FAVORITES_KEY] ?: emptySet()
-            val newFavorites = currentFavorites.toMutableSet()
-            newFavorites.add(stationId)
-            prefs[FAVORITES_KEY] = newFavorites
+            val current = prefs[favoritesKey] ?: emptySet()
+            prefs[favoritesKey] = current + stationId
         }
     }
 
     suspend fun removeFavorite(stationId: String) {
         context.radioDataStore.edit { prefs ->
-            val currentFavorites = prefs[FAVORITES_KEY] ?: emptySet()
-            val newFavorites = currentFavorites.toMutableSet()
-            newFavorites.remove(stationId)
-            prefs[FAVORITES_KEY] = newFavorites
+            val current = prefs[favoritesKey] ?: emptySet()
+            prefs[favoritesKey] = current - stationId
         }
     }
 
     suspend fun toggleFavorite(stationId: String) {
         context.radioDataStore.edit { prefs ->
-            val currentFavorites = prefs[FAVORITES_KEY] ?: emptySet()
-            val newFavorites = currentFavorites.toMutableSet()
-            if (newFavorites.contains(stationId)) {
-                newFavorites.remove(stationId)
-            } else {
-                newFavorites.add(stationId)
-            }
-            prefs[FAVORITES_KEY] = newFavorites
+            val current = prefs[favoritesKey] ?: emptySet()
+            prefs[favoritesKey] = if (stationId in current) current - stationId else current + stationId
         }
+    }
+
+    private fun loadCachedOrBuiltin(): List<RadioStation> {
+        val cached = runCatching {
+            if (!cacheFile.exists()) return@runCatching null
+            json.decodeFromString(ListSerializer(RadioStation.serializer()), cacheFile.readText())
+        }.getOrNull()
+        return cached?.takeIf { it.isNotEmpty() } ?: curatedStations()
+    }
+
+    private suspend fun saveCache(list: List<RadioStation>) = withContext(Dispatchers.IO) {
+        runCatching {
+            val tmp = File(context.filesDir, "$CACHE_FILE_NAME.tmp")
+            tmp.writeText(json.encodeToString(ListSerializer(RadioStation.serializer()), list))
+            if (!tmp.renameTo(cacheFile)) {
+                tmp.copyTo(cacheFile, overwrite = true)
+                tmp.delete()
+            }
+        }.onFailure { Log.w(TAG, "Could not cache Yandex Radio stations", it) }
+    }
+
+    internal fun mergeStations(
+        dashboard: List<RotorStationEntryDto>,
+        all: List<RotorStationEntryDto>
+    ): List<RadioStation> {
+        val byId = LinkedHashMap<String, RadioStation>()
+        for (entry in dashboard) {
+            mapDto(entry, recommended = true)?.let { byId.putIfAbsent(it.id, it) }
+        }
+        val recommendedIds = byId.keys.toSet()
+        for (entry in all) {
+            val mapped = mapDto(entry, recommended = false) ?: continue
+            val existing = byId[mapped.id]
+            if (existing == null) {
+                byId[mapped.id] = mapped
+            } else if (existing.subtitle.isBlank() && mapped.subtitle.isNotBlank()) {
+                byId[mapped.id] = existing.copy(subtitle = mapped.subtitle)
+            }
+        }
+        // Keep curated fallback stations available at top-level if API returned partial data
+        for (fallback in curatedStations()) {
+            val existing = byId[fallback.id]
+            if (existing == null) {
+                byId[fallback.id] = fallback
+            } else if (existing.id in recommendedIds && !existing.isRecommended) {
+                byId[fallback.id] = existing.copy(isRecommended = true)
+            }
+        }
+        return byId.values.toList()
+    }
+
+    internal fun mapDto(entry: RotorStationEntryDto, recommended: Boolean): RadioStation? {
+        val meta = entry.station ?: return null
+        val idDto = meta.id ?: return null
+        if (idDto.type.isBlank() || idDto.tag.isBlank()) return null
+        val rotorId = "${idDto.type}:${idDto.tag}"
+        val name = meta.name?.takeIf { it.isNotBlank() } ?: entry.data?.title?.takeIf { it.isNotBlank() } ?: return null
+        val category = RadioCategory.fromRotorType(idDto.type)
+        val rawDesc = entry.data?.description?.takeIf { it.isNotBlank() }
+            ?: entry.rupDescription?.takeIf { it.isNotBlank() }
+            ?: category.title
+        val rawLogo = meta.icon?.imageUrl ?: entry.data?.imageUri ?: meta.fullImageUrl
+        val logoUrl = formatImageUrl(rawLogo)
+        val (startColor, endColor) = gradientFromHex(meta.icon?.backgroundColor)
+        return RadioStation(
+            id = rotorId,
+            name = name,
+            subtitle = rawDesc,
+            logoUrl = logoUrl,
+            category = category,
+            stationType = idDto.type,
+            isRecommended = recommended,
+            brandColorStart = startColor,
+            brandColorEnd = endColor
+        )
+    }
+
+    companion object {
+        private const val TAG = "RadioRepository"
+        private const val CACHE_FILE_NAME = "yandex_radio_stations.json"
+
+        internal fun formatImageUrl(raw: String?): String {
+            if (raw.isNullOrBlank()) return ""
+            val resolved = raw.toCoverUrl(CoverSize.Medium) ?: return ""
+            return if (resolved.startsWith("http")) resolved else "https://$resolved"
+        }
+
+        internal fun gradientFromHex(hex: String?): Pair<Long, Long> {
+            val clean = hex?.trim()?.removePrefix("#")
+            val rgb = clean?.toLongOrNull(16)
+            if (rgb == null || clean.length != 6) {
+                return 0xFF2B3242L to 0xFF171A22L
+            }
+            val start = 0xFF000000L or rgb
+            val r = (((rgb ushr 16) and 0xFF) * 0.45).toLong().coerceIn(0, 255)
+            val g = (((rgb ushr 8) and 0xFF) * 0.45).toLong().coerceIn(0, 255)
+            val b = ((rgb and 0xFF) * 0.45).toLong().coerceIn(0, 255)
+            val end = 0xFF000000L or (r shl 16) or (g shl 8) or b
+            return start to end
+        }
+
+        fun curatedStations(): List<RadioStation> = listOf(
+            RadioStation("genre:pop", "Поп", "Главные поп-хиты", category = RadioCategory.GENRES, isRecommended = true, brandColorStart = 0xFFFF6665, brandColorEnd = 0xFF732E2D),
+            RadioStation("genre:rusrock", "Русский рок", "Классика и новинки русского рока", category = RadioCategory.GENRES, isRecommended = true, brandColorStart = 0xFF3E4A5B, brandColorEnd = 0xFF1C2129),
+            RadioStation("genre:rock", "Рок", "Мировой рок всех поколений", category = RadioCategory.GENRES, isRecommended = true, brandColorStart = 0xFF7F1D1D, brandColorEnd = 0xFF390D0D),
+            RadioStation("genre:electronics", "Электроника", "Электронная сцена и биты", category = RadioCategory.GENRES, isRecommended = true, brandColorStart = 0xFF0E7490, brandColorEnd = 0xFF063441),
+            RadioStation("genre:dance", "Танцевальная", "Клубные и танцевальные хиты", category = RadioCategory.GENRES, isRecommended = true, brandColorStart = 0xFF7C3AED, brandColorEnd = 0xFF381A6B),
+            RadioStation("activity:driving", "В дорогу", "Музыка для комфортной поездки", category = RadioCategory.ACTIVITIES, stationType = "activity", isRecommended = true, brandColorStart = 0xFF1D4ED8, brandColorEnd = 0xFF0D2361),
+            RadioStation("genre:rusrap", "Русский рэп", "Актуальный русскоязычный хип-хоп", category = RadioCategory.GENRES, brandColorStart = 0xFF374151, brandColorEnd = 0xFF191D24),
+            RadioStation("genre:rap", "Рэп и хип-хоп", "Зарубежный и отечественный рэп", category = RadioCategory.GENRES, brandColorStart = 0xFF4B5563, brandColorEnd = 0xFF22262C),
+            RadioStation("genre:rusestrada", "Русская эстрада", "Любимые отечественные песни", category = RadioCategory.GENRES, brandColorStart = 0xFFB91C1C, brandColorEnd = 0xFF530D0D),
+            RadioStation("genre:chill", "Чилл", "Спокойная атмосферная музыка", category = RadioCategory.GENRES, brandColorStart = 0xFF0F766E, brandColorEnd = 0xFF073532),
+            RadioStation("genre:lounge", "Лаунж", "Мягкий фоновый звук", category = RadioCategory.GENRES, brandColorStart = 0xFF334155, brandColorEnd = 0xFF171D26),
+            RadioStation("genre:jazz", "Джаз", "Классический и современный джаз", category = RadioCategory.GENRES, brandColorStart = 0xFF92400E, brandColorEnd = 0xFF421D06),
+            RadioStation("genre:disco", "Диско", "Танцевальная классика диско", category = RadioCategory.GENRES, brandColorStart = 0xFFBE185D, brandColorEnd = 0xFF550B2A),
+            RadioStation("genre:retro", "Ретро", "Проверенные временем хиты", category = RadioCategory.GENRES, brandColorStart = 0xFFB45309, brandColorEnd = 0xFF512504),
+            RadioStation("genre:shanson", "Шансон", "Душевные песни в дорогу", category = RadioCategory.GENRES, brandColorStart = 0xFF78350F, brandColorEnd = 0xFF361807),
+            RadioStation("genre:indie", "Инди", "Независимая музыка и альт-поп", category = RadioCategory.GENRES, brandColorStart = 0xFF4338CA, brandColorEnd = 0xFF1E195B),
+            RadioStation("genre:metal", "Метал", "Тяжёлый звук и драйв", category = RadioCategory.GENRES, brandColorStart = 0xFF1F2937, brandColorEnd = 0xFF0E1219),
+            RadioStation("genre:classical", "Классика", "Шедевры академической музыки", category = RadioCategory.GENRES, brandColorStart = 0xFF581C87, brandColorEnd = 0xFF280D3D),
+            RadioStation("mood:energetic", "Бодрое", "Заряд энергии на всю дорогу", category = RadioCategory.MOODS, stationType = "mood", brandColorStart = 0xFFEA580C, brandColorEnd = 0xFF692805),
+            RadioStation("mood:calm", "Спокойное", "Ровный и мягкий ритм", category = RadioCategory.MOODS, stationType = "mood", brandColorStart = 0xFF0D9488, brandColorEnd = 0xFF06433D),
+            RadioStation("mood:happy", "Весёлое", "Позитивные треки без грусти", category = RadioCategory.MOODS, stationType = "mood", brandColorStart = 0xFFD97706, brandColorEnd = 0xFF623603),
+            RadioStation("epoch:nineties", "90-е", "Главные хиты девяностых", category = RadioCategory.EPOCHS, stationType = "epoch", brandColorStart = 0xFF9333EA, brandColorEnd = 0xFF421769),
+            RadioStation("epoch:twothousands", "2000-е", "Золотая эпоха нулевых", category = RadioCategory.EPOCHS, stationType = "epoch", brandColorStart = 0xFF2563EB, brandColorEnd = 0xFF112D6A),
+            RadioStation("epoch:eighties", "80-е", "Легенды восьмидесятых", category = RadioCategory.EPOCHS, stationType = "epoch", brandColorStart = 0xFFDB2777, brandColorEnd = 0xFF631236)
+        )
     }
 }
