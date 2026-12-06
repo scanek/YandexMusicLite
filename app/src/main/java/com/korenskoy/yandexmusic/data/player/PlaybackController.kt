@@ -858,10 +858,7 @@ class PlaybackController @Inject constructor(
             if (playlist.isNotEmpty()) playTrack(playlist.first().idString, playlist) else playAllLikedTracks()
             return
         }
-        if (current.isRadio) {
         if (current.isRadio) return
-            return
-        }
         if (returnFromOfflineMix()) return
 
         val currentId = current.idString

@@ -1,4 +1,4 @@
-﻿<resources xmlns:tools="http://schemas.android.com/tools">
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Yandex Music Lite</string>
     <string name="account_management_upravlenie_akkauntami">Управление аккаунтами</string>
     <string name="account_management_pereklyuchenie_profiley_i_nastroyki">Переключение профилей и настройки входа</string>
@@ -312,7 +312,6 @@
     <string name="search_artist_single">Исполнитель</string>
     <string name="search_cancel">Отмена</string>
     <string name="search_nothing_found">Ничего не нашлось</string>
-    <string name="radio_title">Радио</string>
     <string name="radio_on_air">В ЭФИРЕ</string>
     <string name="radio_favorites">Избранные</string>
     <string name="radio_all_stations">Все станции</string>
@@ -408,7 +407,6 @@
     <string name="tab_music">Музыка</string>
     <string name="tab_radio">Радио</string>
     <string name="tab_car">В авто</string>
-    <string name="radio_live_frequency">Прямой эфир • %1$s</string>
     <string name="search_nothing_found_hint">Попробуйте написать иначе или короче.</string>
     <string name="notification_unlike">Убрать из «Мне нравится»</string>
     <string name="notification_station_favorite">Станцию в избранное</string>
@@ -954,13 +952,6 @@
     <string name="settings_theme_schedule_note">Переключайтесь между режимами, основываясь на заданном вами расписании.</string>
     <string name="cd_repeat">Повтор</string>
     <string name="cd_shuffle">Перемешать</string>
-    <string name="tamper_badge">НЕОФИЦИАЛЬНАЯ ПЕРЕСБОРКА</string>
-    <string name="tamper_title">Обнаружена перепакованная копия</string>
-    <string name="tamper_body">Это приложение было изменено или пересобрано третьими лицами. Оригинальный Yandex Music Lite от автора всегда бесплатен и публикуется только на официальном GitHub.</string>
-    <string name="tamper_cta">Открыть официальный GitHub</string>
-    <string name="tamper_qr_hint">Наведите камеру телефона, чтобы открыть оригинал</string>
-    <string name="tamper_no_browser">Не удалось открыть браузер — отсканируйте QR или скопируйте ссылку</string>
-    <string name="tamper_copied">Ссылка скопирована</string>
     <string name="original_version_badge">Оригинал</string>
     <string name="settings_original_versions">Оригинальные версии треков</string>
     <string name="settings_original_versions_desc">Подменять цензурированные треки и тексты на оригиналы · база обновляется автоматически</string>

@@ -41,6 +41,12 @@ jobs:
         env:
           YANDEX_DEVICE_SECRET: ${{ secrets.YANDEX_DEVICE_SECRET }}
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon
+      - name: Print lint report on failure
+        if: failure()
+        run: |
+          if [ -f app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt ]; then
+            cat app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
+          fi
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
         with:
