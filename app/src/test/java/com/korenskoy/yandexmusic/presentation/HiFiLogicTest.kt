@@ -1,4 +1,4 @@
-﻿package com.korenskoy.yandexmusic.presentation
+package com.korenskoy.yandexmusic.presentation
 
 import com.korenskoy.yandexmusic.data.player.PlaylistSource
 import com.korenskoy.yandexmusic.domain.model.RadioCategory

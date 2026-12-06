@@ -1,4 +1,4 @@
-﻿package com.korenskoy.yandexmusic.data.player
+package com.korenskoy.yandexmusic.data.player
 
 import com.korenskoy.yandexmusic.domain.model.RepeatMode
 

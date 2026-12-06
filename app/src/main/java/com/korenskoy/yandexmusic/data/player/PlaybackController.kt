@@ -1,4 +1,4 @@
-﻿package com.korenskoy.yandexmusic.data.player
+package com.korenskoy.yandexmusic.data.player
 
 // removed unused R128Dto
 import kotlinx.coroutines.channels.Channel
@@ -906,10 +906,7 @@ class PlaybackController @Inject constructor(
 
     fun playPrev() {
         val current = _currentTrack.value ?: return
-        if (current.isRadio) {
         if (current.isRadio) return
-            return
-        }
         val playlist = _currentPlaylist.value
         val currentIndex = playlist.indexOfFirst { it.idString == current.idString }
         val prevIndex = PlaybackQueue.previousIndex(currentIndex, progress.value)

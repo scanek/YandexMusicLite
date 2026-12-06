@@ -1,4 +1,4 @@
-﻿package com.korenskoy.yandexmusic.data.player
+package com.korenskoy.yandexmusic.data.player
 
 import android.util.Log
 import com.korenskoy.yandexmusic.data.download.OfflineCollections

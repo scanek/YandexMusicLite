@@ -1,4 +1,4 @@
-﻿package com.korenskoy.yandexmusic.data.cache
+package com.korenskoy.yandexmusic.data.cache
 
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext

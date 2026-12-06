@@ -1,4 +1,4 @@
-﻿package com.korenskoy.yandexmusic.presentation.car
+package com.korenskoy.yandexmusic.presentation.car
 
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne

@@ -719,7 +719,7 @@ internal object LayoutAuditMatrix {
         "player_right", "player_lyrics_right", "auth_strip", "auth_code", "settings_drives", "settings_no_drive",
         "settings_about", "settings_support", "no_plus", "update_failed", "equalizer",
         "player_repeat", "player_light", "car_repeat", "car_light", "search_topchart", "search_light",
-        "settings_schedule", "settings_light", "radio_light", ,
+        "settings_schedule", "settings_light", "radio_light",
         "playback_journal", "playback_journal_light", "wave_tune_light", "car_tune_light",
         "share_track", "share_track_light", "update_light", "account_management_light", "equalizer_light"
     )

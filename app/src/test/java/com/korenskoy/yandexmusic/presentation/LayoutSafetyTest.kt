@@ -1,4 +1,4 @@
-﻿package com.korenskoy.yandexmusic.presentation
+package com.korenskoy.yandexmusic.presentation
 
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse

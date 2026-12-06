@@ -1,4 +1,4 @@
-﻿package com.korenskoy.yandexmusic.presentation.main
+package com.korenskoy.yandexmusic.presentation.main
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

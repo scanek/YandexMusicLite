@@ -1,4 +1,4 @@
-﻿package com.korenskoy.yandexmusic.data.dto
+package com.korenskoy.yandexmusic.data.dto
 
 import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonPrimitive
