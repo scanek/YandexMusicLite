@@ -108,7 +108,7 @@ class RadioRepository @Inject constructor(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: IOException) {
             Log.w(TAG, "Failed to refresh Yandex Radio stations", e)
             _loadFailed.value = true
         } finally {

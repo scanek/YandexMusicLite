@@ -156,7 +156,6 @@ class LayoutSafetyTest {
     }
 
     @Test
-    @Test
     fun testYandexRadioUsesRotorStations() {
         val controllerFile = File(sourceDir, "data/player/PlaybackController.kt").readText()
         assertTrue("PlaybackController must route radio stations through Rotor wave queue",
