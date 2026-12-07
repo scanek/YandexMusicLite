@@ -91,14 +91,27 @@ object NetworkModule {
         return retrofit.create(YandexMusicApi::class.java)
     }
 
-
     @Provides
     @Singleton
     fun provideYandexRadioApi(okHttpClient: OkHttpClient, json: Json): YandexRadioApi {
+        // Yandex Radio public endpoints reject invalid/expired Music OAuth tokens with 401
+        // while serving stations, HLS URLs and recently-played anonymously.
+        val radioClient = okHttpClient.newBuilder()
+            .apply { interceptors().removeAll { it is AuthInterceptor } }
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val updated = if (req.header("User-Agent") == null) {
+                    req.newBuilder().header("User-Agent", YandexRadioApi.CLIENT_HEADER).build()
+                } else {
+                    req
+                }
+                chain.proceed(updated)
+            }
+            .build()
         val contentType = "application/json".toMediaType()
         return Retrofit.Builder()
             .baseUrl(YandexRadioApi.BASE_URL)
-            .client(okHttpClient)
+            .client(radioClient)
             .addConverterFactory(json.asConverterFactory(contentType))
             .build()
             .create(YandexRadioApi::class.java)

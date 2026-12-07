@@ -8,8 +8,10 @@ import com.korenskoy.yandexmusic.data.repository.RadioRepository
 import com.korenskoy.yandexmusic.data.repository.RadioRules
 import com.korenskoy.yandexmusic.domain.model.RadioStation
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -25,12 +27,7 @@ class RadioViewModel @Inject constructor(
     val isLoading: StateFlow<Boolean> = radioRepository.isLoading
 
     val favoriteStationIds: StateFlow<Set<String>> = radioRepository.favoriteStationIds
-        .let { flow ->
-            // Keep existing StateFlow behavior with initial empty set
-            kotlinx.coroutines.flow.SharingStarted.Lazily.let { started ->
-                flow.let { f -> kotlinx.coroutines.flow.stateIn(f, viewModelScope, started, emptySet()) }
-            }
-        }
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptySet())
 
     init {
         viewModelScope.launch { radioRepository.refreshStations() }

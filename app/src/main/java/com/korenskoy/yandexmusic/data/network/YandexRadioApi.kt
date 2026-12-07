@@ -46,10 +46,10 @@ interface YandexRadioApi {
     ): YandexRadioStreamUrlDto
 
     @Headers("X-Yandex-Music-Client: $CLIENT_HEADER")
-    @GET("radio/v1/stations/{stationSlug}/streams/{streamShortSlug}/recently-played")
+    @GET("radio/v1/stations/{stationSlug}/streams/{streamId}/recently-played")
     suspend fun getRecentlyPlayed(
         @Path("stationSlug") stationSlug: String,
-        @Path("streamShortSlug") streamShortSlug: String
+        @Path("streamId") streamId: String
     ): YandexRadioRecentlyPlayedDto
 
     companion object {

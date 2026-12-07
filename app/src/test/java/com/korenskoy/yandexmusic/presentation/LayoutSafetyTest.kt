@@ -160,6 +160,9 @@ class LayoutSafetyTest {
         val apiFile = File(sourceDir, "data/network/YandexRadioApi.kt").readText()
         assertTrue("YandexRadioApi must use official radio.api.music.yandex.net host",
             apiFile.contains("https://radio.api.music.yandex.net/"))
+        val networkFile = File(sourceDir, "di/NetworkModule.kt").readText()
+        assertTrue("provideYandexRadioApi must strip AuthInterceptor so stale Music OAuth tokens never 401 radio",
+            networkFile.substringAfter("provideYandexRadioApi").contains("removeAll { it is AuthInterceptor }"))
         val controllerFile = File(sourceDir, "data/player/PlaybackController.kt").readText()
         assertTrue("PlaybackController must resolve Yandex Radio HLS streams",
             controllerFile.contains("radioRepository.resolveStreamUrl(station)"))
@@ -386,10 +389,10 @@ class LayoutSafetyTest {
             manifestFile.contains("application/vnd.android.package-archive"))
 
         val buildGradle = File("build.gradle.kts").readText()
-        assertTrue("build.gradle.kts must be versionCode 69",
+        assertTrue("build.gradle.kts must be versionCode 70",
             buildGradle.contains("versionCode = 70"))
-        assertTrue("build.gradle.kts must be versionName 1.18.0",
-            buildGradle.contains("versionName = \"1.18.0\""))
+        assertTrue("build.gradle.kts must be versionName 1.19.0",
+            buildGradle.contains("versionName = \"1.19.0\""))
     }
 
     @Test

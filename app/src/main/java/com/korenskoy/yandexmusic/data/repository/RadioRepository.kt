@@ -156,9 +156,10 @@ class RadioRepository @Inject constructor(
     /** Returns "Artist — Title" currently on air when supported by the station stream. */
     suspend fun fetchNowPlaying(station: RadioStation): String? {
         val remote = api ?: return null
-        if (!station.supportsRecentlyPlayed || station.streamShortSlug.isBlank()) return null
+        val streamId = station.streamSlug.ifBlank { station.streamShortSlug }
+        if (!station.supportsRecentlyPlayed || streamId.isBlank()) return null
         val recent = runCatching {
-            remote.getRecentlyPlayed(station.id, station.streamShortSlug)
+            remote.getRecentlyPlayed(station.id, streamId)
         }.getOrNull()?.tracks.orEmpty()
         val track = recent.firstOrNull()?.track ?: return null
         val artist = track.artist?.trim().orEmpty()
@@ -233,7 +234,9 @@ class RadioRepository @Inject constructor(
         if (slug.isBlank() || name.isBlank()) return null
 
         val stream = pickDefaultStream(dto)
-        val streamSlug = stream?.slug?.takeIf { it.isNotBlank() } ?: fallback?.streamSlug.orEmpty()
+        val streamSlug = stream?.slug?.takeIf { it.isNotBlank() }
+            ?: dto.userDefaultStreamSlug?.takeIf { it.isNotBlank() }
+            ?: fallback?.streamSlug.orEmpty()
         val shortSlug = stream?.shortSlug?.takeIf { it.isNotBlank() } ?: fallback?.streamShortSlug.orEmpty()
         if (streamSlug.isBlank()) return null
 
@@ -344,7 +347,7 @@ class RadioRepository @Inject constructor(
             st("rusradio", "Русское радио", "105.7 FM", "rusradio-russia", "russia", "https://avatars.mds.yandex.net/get-music-misc/28592/img.6a05a7659125a3736bf4fcd8/400x400", RadioCategory.POPULAR, 0xFFE31E24),
             st("dorognoe-radio", "Дорожное радио", "96.0 FM", "dorognoe-radio-moscow", "moscow", "https://avatars.mds.yandex.net/get-music-misc/70850/img.6a05a6999125a3736bf4fcaa/400x400", RadioCategory.POPULAR, 0xFFFFCC00),
             st("new-radio", "Новое радио", "98.4 FM", "new-radio-moscow", "moscow", "https://avatars.mds.yandex.net/get-music-misc/28592/img.6a05a6eb820b9421738613f7/400x400", RadioCategory.POPULAR, 0xFFDC0C15),
-            st("like-fm", "Like FM", "87.9 FM", "like-fm-moscow", "moscow", "https://avatars.mds.yandex.net/get-music-misc/70850/img.6a05a6d30b363c1b09568201/400x400", RadioCategory.DANCE, 0xFFBE185D),
+            st("like-fm", "Like FM", "87.9 FM", "like-fm-moscow", "moscow", "https://avatars.mds.yandex.net/get-music-misc/28592/img.6a05a6d30b363c1b09568201/400x400", RadioCategory.DANCE, 0xFFBE185D),
             st("energy", "Радио ЭНЕРДЖИ (NRG)", "104.2 FM", "energy-moscow", "moscow", "https://avatars.mds.yandex.net/get-music-misc/28592/img.6a05a69d820b9421738613da/400x400", RadioCategory.DANCE, 0xFFFF0000),
             st("hit-fm", "Хит FM", "107.4 FM", "hit-fm-russia", "russia", "https://avatars.mds.yandex.net/get-music-misc/28592/img.6a05a6adf7cf54356f39bdf3/400x400", RadioCategory.POPULAR, 0xFFDB3459),
             st("love-radio", "Love Radio", "106.6 FM", "love-radio-moscow", "moscow", "https://avatars.mds.yandex.net/get-music-misc/69699/img.6a05a6d8f7cf54356f39bdfd/400x400", RadioCategory.POPULAR, 0xFFFF0000, recent = false),

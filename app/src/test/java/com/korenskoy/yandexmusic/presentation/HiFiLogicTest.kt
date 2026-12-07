@@ -164,6 +164,7 @@ class HiFiLogicTest {
     fun parsesFrequencies() {
         assertEquals(106.2f, RadioDial.parseMhz("106.2 FM")!!, 0.001f)
         assertEquals(91.4f, RadioDial.parseMhz("91,4")!!, 0.001f)
+        assertEquals(98.0f, RadioDial.parseMhz("98 FM")!!, 0.001f)
         assertNull("online only", RadioDial.parseMhz("Online"))
         assertNull("outside the FM band", RadioDial.parseMhz("120.5"))
     }

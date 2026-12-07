@@ -115,10 +115,13 @@ object RadioDial {
     const val MIN_MHZ = 88f
     const val MAX_MHZ = 108f
 
-    /** "106.2 FM", "106,2" → 106.2; null for online-only stations. */
+    /** "106.2 FM", "106,2", "98 FM" → MHz; null for online-only stations. */
     fun parseMhz(frequency: String): Float? =
-        Regex("""(\d{2,3})[.,](\d)""").find(frequency)?.let { "${it.groupValues[1]}.${it.groupValues[2]}".toFloatOrNull() }
-            ?.takeIf { it in MIN_MHZ..MAX_MHZ }
+        Regex("""(\d{2,3})(?:[.,](\d))?""").find(frequency)?.let { match ->
+            val whole = match.groupValues[1]
+            val frac = match.groupValues[2].ifEmpty { "0" }
+            "$whole.$frac".toFloatOrNull()
+        }?.takeIf { it in MIN_MHZ..MAX_MHZ }
 
     fun fraction(mhz: Float): Float = ((mhz - MIN_MHZ) / (MAX_MHZ - MIN_MHZ)).coerceIn(0f, 1f)
 
