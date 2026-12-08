@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.korenskoy.yandexmusic.data.dto.YandexRadioRecentTrackDto
 import com.korenskoy.yandexmusic.data.dto.YandexRadioStationDto
 import com.korenskoy.yandexmusic.data.network.YandexRadioApi
 import com.korenskoy.yandexmusic.domain.model.RadioCategory
@@ -32,6 +33,12 @@ import java.io.File
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** Live track title ("Artist — Title") and optional artwork URL returned by recently-played. */
+data class RadioNowPlaying(
+    val title: String?,
+    val coverUri: String? = null
+)
 
 private val Context.radioDataStore: DataStore<Preferences> by preferencesDataStore(name = "radio_settings")
 
@@ -153,8 +160,8 @@ class RadioRepository @Inject constructor(
         return station.streamUrl.takeIf { it.startsWith("https://") }
     }
 
-    /** Returns "Artist — Title" currently on air when supported by the station stream. */
-    suspend fun fetchNowPlaying(station: RadioStation): String? {
+    /** Returns the currently airing track ("Artist — Title") and optional artwork URL when supported. */
+    suspend fun fetchNowPlaying(station: RadioStation): RadioNowPlaying? {
         val remote = api ?: return null
         val streamId = station.streamSlug.ifBlank { station.streamShortSlug }
         if (!station.supportsRecentlyPlayed || streamId.isBlank()) return null
@@ -162,13 +169,7 @@ class RadioRepository @Inject constructor(
             remote.getRecentlyPlayed(station.id, streamId)
         }.getOrNull()?.tracks.orEmpty()
         val track = recent.firstOrNull()?.track ?: return null
-        val artist = track.artist?.trim().orEmpty()
-        val title = track.title?.trim().orEmpty()
-        return when {
-            artist.isNotEmpty() && title.isNotEmpty() -> "$artist — $title"
-            title.isNotEmpty() -> title
-            else -> null
-        }
+        return parseRecentTrack(track)
     }
 
     suspend fun addFavorite(stationId: String) {
@@ -284,6 +285,21 @@ class RadioRepository @Inject constructor(
         private const val CACHE_FILE_NAME = "yandex_radio_cache_v2.json"
         private const val MAX_PAGES = 8
         private const val PAGE_LIMIT = 100
+
+        fun parseRecentTrack(track: YandexRadioRecentTrackDto): RadioNowPlaying? {
+            val artist = track.artist?.trim().orEmpty()
+            val title = track.title?.trim().orEmpty()
+            val formatted = when {
+                artist.isNotEmpty() && title.isNotEmpty() -> "$artist — $title"
+                title.isNotEmpty() -> title
+                artist.isNotEmpty() -> artist
+                else -> null
+            }
+            val rawCover = track.yandexCover?.takeIf { it.isNotBlank() } ?: track.externalCover?.takeIf { it.isNotBlank() }
+            val coverUri = rawCover?.let(::normalizeLogoUrl)?.takeIf { it.isNotBlank() }
+            if (formatted == null && coverUri == null) return null
+            return RadioNowPlaying(title = formatted, coverUri = coverUri)
+        }
 
         fun normalizeLogoUrl(raw: String?): String {
             val trimmed = raw?.trim().orEmpty()

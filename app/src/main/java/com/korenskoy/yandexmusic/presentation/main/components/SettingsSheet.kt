@@ -26,7 +26,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Usb
 import com.korenskoy.yandexmusic.data.download.RemovableDrives
 import com.korenskoy.yandexmusic.utils.currentWindowSizeDp
@@ -393,7 +392,6 @@ private val SettingsPage.titleRes: Int
         SettingsPage.PLAYBACK -> R.string.settings_section_playback
         SettingsPage.INTERFACE -> R.string.settings_section_interface
         SettingsPage.ABOUT -> R.string.settings_group_about
-        SettingsPage.SUPPORT -> R.string.support_title
         SettingsPage.EQUALIZER -> R.string.settings_equalizer
     }
 
@@ -403,7 +401,6 @@ private val SettingsPage.icon: ImageVector
         SettingsPage.PLAYBACK -> Icons.Rounded.PlayArrow
         SettingsPage.INTERFACE -> Icons.Rounded.Dashboard
         SettingsPage.ABOUT -> Icons.Rounded.Info
-        SettingsPage.SUPPORT -> Icons.Rounded.FavoriteBorder
         SettingsPage.EQUALIZER -> Icons.Rounded.Equalizer
     }
 
@@ -528,8 +525,7 @@ private fun ColumnScope.SettingsPageContent(page: SettingsPage, state: SettingsU
         SettingsPage.ACCOUNT -> AccountPage(state, actions)
         SettingsPage.PLAYBACK -> PlaybackPage(state, actions, onEqualizer = { onOpen(SettingsPage.EQUALIZER) })
         SettingsPage.INTERFACE -> InterfacePage(state, actions)
-        SettingsPage.ABOUT -> AboutPage(state, actions, onSupport = { onOpen(SettingsPage.SUPPORT) })
-        SettingsPage.SUPPORT -> SupportPage()
+        SettingsPage.ABOUT -> AboutPage(state, actions)
         SettingsPage.EQUALIZER -> EqualizerPage(
             state.appEqualizer.copy(systemAvailable = state.equalizerAvailable, systemName = state.equalizerApp),
             actions.equalizer
@@ -1041,9 +1037,8 @@ private fun ScheduleTimeRow(label: String, minutes: Int, onPick: () -> Unit) {
 }
 
 @Composable
-private fun ColumnScope.AboutPage(state: SettingsUiState, actions: SettingsActions, onSupport: () -> Unit = {}) {
+private fun ColumnScope.AboutPage(state: SettingsUiState, actions: SettingsActions) {
     val uri = LocalUriHandler.current
-    SupportEntryRow(onSupport)
     SettingsGroup(stringResource(R.string.settings_g_version)) {
         SettingsRow(
             icon = Icons.Rounded.Info,
@@ -1103,7 +1098,6 @@ private fun ColumnScope.AboutPage(state: SettingsUiState, actions: SettingsActio
         SettingsRow(icon = Icons.Rounded.Code, title = stringResource(R.string.settings_source_code), subtitle = "github.com/scanek/YandexMusicLite", onClick = { runCatching { uri.openUri(SOURCE_URL) } })
         SettingsRow(icon = Icons.Rounded.Description, title = stringResource(R.string.settings_license), value = "GPL-3.0", onClick = { runCatching { uri.openUri(LICENSE_URL) } })
     }
-    SupportDisclaimer(Modifier.padding(top = 18.dp))
 }
 
 @Composable

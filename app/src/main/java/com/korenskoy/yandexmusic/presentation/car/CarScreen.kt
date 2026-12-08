@@ -139,6 +139,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.korenskoy.yandexmusic.R
@@ -1246,7 +1247,7 @@ private fun DriverPanel(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                 AnimatedContent(
                     targetState = track,
-                    contentKey = { it?.idString },
+                    contentKey = { it?.let { item -> "${item.idString}|${item.artists.firstOrNull()?.name.orEmpty()}" } },
                     transitionSpec = { (fadeIn(HiFiMotion.large()) + slideInVertically(HiFiMotion.large()) { it / 10 }) togetherWith fadeOut(HiFiMotion.quick()) },
                     label = "car_title",
                     modifier = Modifier.weight(1f)
@@ -1264,7 +1265,7 @@ private fun DriverPanel(
                         val aiMark = rememberAiMark(shown)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                if (shown?.isRadio == true) stringResource(R.string.mini_player_live) else shown?.artists?.joinToString { it.name ?: "" }.orEmpty(),
+                                carArtistSubtitle(shown),
                                 color = palette.textSecondary,
                                 fontSize = u.sp(if (compactDock) 21f else 26f),
                                 lineHeight = u.sp(if (compactDock) 26f else 32f),
@@ -1629,7 +1630,7 @@ private fun CarStrip(
                     }
                 }
                 Text(
-                    if (track?.isRadio == true) stringResource(R.string.mini_player_live) else track?.artists?.joinToString { it.name ?: "" }.orEmpty(),
+                    carArtistSubtitle(track),
                     color = palette.textSecondary, fontSize = u.sp(22f), lineHeight = u.sp(28f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = if (track != null) Modifier.toArtist(track) else Modifier
                 )
@@ -1829,6 +1830,55 @@ private fun Dock(u: Scale, items: List<DockItem>, active: CarSource?, compact: B
 
 /** The cover with a gloss and a coloured shadow. Nothing lies on it: what comes next has its own row. */
 @Composable
+internal fun carArtistSubtitle(track: TrackDetailsDto?): String {
+    val joined = track?.artists?.joinToString { it.name ?: "" }.orEmpty()
+    return if (joined.isBlank() && track?.isRadio == true) stringResource(R.string.mini_player_live) else joined
+}
+
+@Composable
+private fun CarRadioCover(u: Scale, coverUri: String?, title: String?) {
+    val context = LocalContext.current
+    val palette = HiFi.palette
+    val radioUrl = coverUri.toCoverUrl(CoverSize.Large).orEmpty()
+    val fallback: @Composable () -> Unit = {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.radialGradient(listOf(palette.anodizedLight, palette.anodizedDark))),
+            contentAlignment = Alignment.Center
+        ) {
+            val initial = title.orEmpty().take(1).uppercase()
+            if (initial.isNotEmpty()) {
+                Text(
+                    text = initial,
+                    color = palette.textPrimary.copy(alpha = 0.85f),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = u.sp(88f),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize().background(palette.placeholder)) {
+        if (radioUrl.isBlank()) {
+            fallback()
+        } else {
+            SubcomposeAsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(radioUrl)
+                    .crossfade(true)
+                    .browserUserAgent()
+                    .build(),
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                error = { fallback() }
+            )
+        }
+    }
+}
+
+@Composable
 private fun CarCover(u: Scale, track: TrackDetailsDto?, modifier: Modifier) {
     val context = LocalContext.current
     val tint: ArtworkTint = LocalArtworkTint.current
@@ -1845,18 +1895,19 @@ private fun CarCover(u: Scale, track: TrackDetailsDto?, modifier: Modifier) {
             transitionSpec = { fadeIn(HiFiMotion.large()) togetherWith fadeOut(HiFiMotion.large()) },
             label = "car_cover"
         ) { uri ->
-            AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .cover(uri, CoverSize.Large)
-                    .crossfade(true)
-                    .apply { if (track?.isRadio == true) browserUserAgent() }
-                    .build(),
-                contentDescription = track?.title,
-                contentScale = if (track?.isRadio == true) ContentScale.Fit else ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(if (track?.isRadio == true) Modifier.background(Color.White).padding(u(60f)) else Modifier)
-            )
+            if (track?.isRadio == true) {
+                CarRadioCover(u = u, coverUri = uri, title = track.title)
+            } else {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .cover(uri, CoverSize.Large)
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = track?.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
         // Gloss
         Box(

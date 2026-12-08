@@ -217,7 +217,7 @@ fun MiniPlayer(
                     .size(44.dp)
                     .hifiSoftShadow(RoundedCornerShape(12.dp), 8.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (track.isRadio) Color.White else palette.placeholder),
+                    .background(palette.placeholder),
                 contentAlignment = Alignment.Center
             ) {
                 AsyncImage(
@@ -243,7 +243,8 @@ fun MiniPlayer(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(palette.live))
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.mini_player_live), color = palette.textSecondary, fontSize = 13.sp, maxLines = 1)
+                        val radioLine = track.artists.joinToString { it.name ?: "" }.ifEmpty { stringResource(R.string.mini_player_live) }
+                        Text(radioLine, color = palette.textSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 } else {
                     Text(

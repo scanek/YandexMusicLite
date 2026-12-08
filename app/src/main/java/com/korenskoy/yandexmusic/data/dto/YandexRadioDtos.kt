@@ -98,5 +98,6 @@ data class YandexRadioRecentTrackDto(
     @SerialName("trackId") val trackId: String? = null,
     @SerialName("title") val title: String? = null,
     @SerialName("artist") val artist: String? = null,
-    @SerialName("yandexCover") val yandexCover: String? = null
+    @SerialName("yandexCover") val yandexCover: String? = null,
+    @SerialName("externalCover") val externalCover: String? = null
 )

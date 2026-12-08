@@ -506,7 +506,7 @@ internal fun TitleRow(
         val titleColumn: @Composable (Modifier) -> Unit = { mod ->
             AnimatedContent(
                 targetState = track,
-                contentKey = { it.idString },
+                contentKey = { "${it.idString}|${it.artists.firstOrNull()?.name.orEmpty()}" },
                 transitionSpec = { trackChange(direction, lite) },
                 label = "title_change",
                 modifier = mod

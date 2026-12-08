@@ -520,9 +520,6 @@ abstract class LayoutAuditBase(private val screen: String, private val qualifier
             "settings_about" -> show {
                 SettingsSheet(state = SettingsUiState(), actions = SettingsActions(), onDismiss = {}, initialPage = SettingsPage.ABOUT)
             }
-            "settings_support" -> show {
-                SettingsSheet(state = SettingsUiState(), actions = SettingsActions(), onDismiss = {}, initialPage = SettingsPage.SUPPORT)
-            }
             "no_plus" -> show { NoPlusScreen(account = "ivan.petrov", checking = false, onCheck = {}, onOtherAccount = {}, onSignOut = {}) }
             "update_failed" -> show {
                 UpdateDialog(
@@ -717,7 +714,7 @@ internal object LayoutAuditMatrix {
         "crash_log", "playlist_name_dialog", "voice_listening", "queue_sheet", "playlist_screen",
         "catalog_album", "local_music",
         "player_right", "player_lyrics_right", "auth_strip", "auth_code", "settings_drives", "settings_no_drive",
-        "settings_about", "settings_support", "no_plus", "update_failed", "equalizer",
+        "settings_about", "no_plus", "update_failed", "equalizer",
         "player_repeat", "player_light", "car_repeat", "car_light", "search_topchart", "search_light",
         "settings_schedule", "settings_light", "radio_light",
         "playback_journal", "playback_journal_light", "wave_tune_light", "car_tune_light",

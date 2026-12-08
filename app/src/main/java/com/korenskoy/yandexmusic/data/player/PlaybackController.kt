@@ -8,6 +8,8 @@ import com.korenskoy.yandexmusic.data.network.NetworkMonitor
 import com.korenskoy.yandexmusic.data.repository.PlayerRepositoryImpl
 import com.korenskoy.yandexmusic.domain.repository.SettingsRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -39,6 +41,7 @@ import com.korenskoy.yandexmusic.data.dto.TrackDetailsDto
 import com.korenskoy.yandexmusic.data.network.TrackDownloadManager
 import com.korenskoy.yandexmusic.data.network.TrackPreloadManager
 import com.korenskoy.yandexmusic.data.network.YandexMusicApi
+import com.korenskoy.yandexmusic.data.repository.RadioNowPlaying
 import com.korenskoy.yandexmusic.data.repository.RadioRepository
 import com.korenskoy.yandexmusic.domain.model.RadioCategory
 import com.korenskoy.yandexmusic.domain.model.RadioStation
@@ -361,6 +364,7 @@ class PlaybackController @Inject constructor(
     )
 
     private var currentPlayJob: Job? = null
+    private var radioNowPlayingJob: Job? = null
     private var bufferingWatchdog: Job? = null
     private var stallWatchdog: Job? = null
     /** Incremented on every explicit start/stop so stale async callbacks can tell they were superseded. */
@@ -530,6 +534,8 @@ class PlaybackController @Inject constructor(
         radioRetryJob?.cancel()
         isInitialVibeWaitJob?.cancel()
         startRequestId++
+        currentPlayJob?.cancel()
+        radioNowPlayingJob?.cancel()
         waitingForConnection = false
         // A context chosen on purpose: preserve pinned shuffle across finite collections unless user switched back to Wave/Radio.
         var effectivePlaylist = playlist
@@ -758,7 +764,10 @@ class PlaybackController @Inject constructor(
             // The head unit slept with the track paused: its link and sound output are gone, it opens afresh
             val rested = afterRest.staleFor()
             if (rested == null) {
-                if (playerRepository.resume()) return
+                if (playerRepository.resume()) {
+                    if (current.isRadio) stationFor(current.idString)?.let { startRadioNowPlayingUpdates(current.idString, it) }
+                    return
+                }
             } else {
                 afterRest.onPlaying()
                 journal.record(PlaybackJournal.Kind.REOPENED_AFTER_REST, title = current.title, valueMs = rested)
@@ -775,6 +784,7 @@ class PlaybackController @Inject constructor(
         journal.expectPause(cause, detail)
         if (cause.byListener) _listenerPauses.tryEmit(Unit)
         waitingForConnection = false
+        radioNowPlayingJob?.cancel()
         if (_isStarting.value) {
             // Cancel a start that hasn't produced sound yet.
             startRequestId++
@@ -936,6 +946,7 @@ class PlaybackController @Inject constructor(
     fun stopAndClear() {
         startRequestId++
         currentPlayJob?.cancel()
+        radioNowPlayingJob?.cancel()
         _isStarting.value = false
         playerRepository.stop()
         _currentTrack.value = null
@@ -1191,6 +1202,7 @@ class PlaybackController @Inject constructor(
     private fun resolveAndPlay(track: TrackDetailsDto, crossfade: Boolean, startPositionMs: Long) {
         if (blocked()) return
         currentPlayJob?.cancel()
+        radioNowPlayingJob?.cancel()
         // Its first wait for data is its start, not a stop mid-track
         heard.onStart()
         val trackId = track.idString
@@ -1210,6 +1222,7 @@ class PlaybackController @Inject constructor(
             val direct = station.streamUrl.takeIf { it.startsWith("https://") && station.streamSlug.isBlank() }
             if (direct != null) {
                 playerRepository.playTrack(trackId, direct, title, artist, coverUrl, crossfade, 0L, track.albums.firstOrNull()?.title)
+                startRadioNowPlayingUpdates(trackId, station)
                 return
             }
             currentPlayJob = scope.launch {
@@ -1217,12 +1230,7 @@ class PlaybackController @Inject constructor(
                     ?: station.streamUrl.takeIf { it.isNotBlank() }
                 if (!streamUrl.isNullOrBlank()) {
                     playerRepository.playTrack(trackId, streamUrl, title, artist, coverUrl, crossfade, 0L, track.albums.firstOrNull()?.title)
-                    val nowPlaying = radioRepository.fetchNowPlaying(station)
-                    if (!nowPlaying.isNullOrBlank() && _currentTrack.value?.idString == trackId) {
-                        _currentTrack.value = _currentTrack.value?.copy(
-                            artists = listOf(ArtistDto(id = JsonPrimitive("0"), name = nowPlaying))
-                        )
-                    }
+                    startRadioNowPlayingUpdates(trackId, station)
                 } else {
                     _isStarting.value = false
                     onPlaybackFailure(PlaybackFailure(trackId, 0L, "RADIO_URL_RESOLVE_FAILED"))
@@ -1425,6 +1433,7 @@ class PlaybackController @Inject constructor(
             return
         }
         currentPlayJob?.cancel()
+        radioNowPlayingJob?.cancel()
         _isStarting.value = true
         _streamQuality.value = reserve.qualityOf(trackId)?.let { context.getString(R.string.quality_from_cache, it.codec.uppercase(), it.bitrateKbps) }
         streamingTrackId = null
@@ -2131,11 +2140,45 @@ class PlaybackController @Inject constructor(
     private fun stationFor(trackId: String): RadioStation? =
         radioRepository.getBuiltinStations().firstOrNull { "radio_${it.id}" == trackId }
 
+    private fun stationLogoUri(station: RadioStation): String? =
+        station.iconRes?.let { "android.resource://${BuildConfig.APPLICATION_ID}/$it" } ?: station.logoUrl.ifEmpty { null }
+
+    private fun startRadioNowPlayingUpdates(trackId: String, station: RadioStation) {
+        radioNowPlayingJob?.cancel()
+        if (!station.supportsRecentlyPlayed) return
+        radioNowPlayingJob = scope.launch {
+            while (currentCoroutineContext().isActive && _currentTrack.value?.idString == trackId) {
+                val nowPlaying = radioRepository.fetchNowPlaying(station)
+                if (nowPlaying != null) {
+                    applyRadioNowPlaying(trackId, station, nowPlaying)
+                }
+                delay(RADIO_NOW_PLAYING_POLL_MS)
+            }
+        }
+    }
+
+    private fun applyRadioNowPlaying(trackId: String, station: RadioStation, nowPlaying: RadioNowPlaying) {
+        val current = _currentTrack.value?.takeIf { it.idString == trackId } ?: return
+        val nextArtists = nowPlaying.title?.let { listOf(ArtistDto(id = JsonPrimitive("0"), name = it)) } ?: current.artists
+        val nextCover = nowPlaying.coverUri?.takeIf { it.isNotBlank() } ?: stationLogoUri(station) ?: current.coverUri
+        if (nextArtists != current.artists || nextCover != current.coverUri) {
+            _currentTrack.value = current.copy(artists = nextArtists, coverUri = nextCover)
+        }
+    }
+
+    private fun refreshRestoredRadioTrack(track: TrackDetailsDto): TrackDetailsDto {
+        val station = stationFor(track.idString)
+        val existingCover = track.coverUri
+        val staleCover = existingCover.isNullOrBlank() || existingCover.startsWith("android.resource://")
+        val updatedCover = if (staleCover) station?.let(::stationLogoUri) ?: existingCover else existingCover
+        return track.copy(isRadio = true, coverUri = updatedCover)
+    }
+
     private fun radioTrackFor(station: RadioStation) = TrackDetailsDto(
         id = JsonPrimitive("radio_${station.id}"),
         title = station.name,
         artists = listOf(ArtistDto(id = JsonPrimitive("0"), name = listOfNotNull(context.getString(R.string.radio_live_frequency, station.frequency), station.format).joinToString(" • "))),
-        coverUri = station.iconRes?.let { "android.resource://${BuildConfig.APPLICATION_ID}/$it" } ?: station.logoUrl.ifEmpty { null },
+        coverUri = stationLogoUri(station),
         durationMs = 0,
         isRadio = true,
         // The station's own loudness: normalized like a track (louder than the wave after it before)
@@ -2174,7 +2217,7 @@ class PlaybackController @Inject constructor(
 
         val source = runCatching { PlaylistSource.valueOf(snapshot.source) }.getOrDefault(PlaylistSource.NONE)
         // isRadio is @Transient, so it is rebuilt from the id prefix.
-        val queue = snapshot.queue.map { if (it.idString.startsWith("radio_")) it.copy(isRadio = true) else it }
+        val queue = snapshot.queue.map { if (it.idString.startsWith("radio_")) refreshRestoredRadioTrack(it) else it }
         val track = queue.firstOrNull { it.idString == snapshot.currentTrackId } ?: return
         // A wave by a track goes on from where it was, with its own upcoming tracks
         val seed = snapshot.waveSeed?.takeIf { source == PlaylistSource.VIBE }
@@ -2264,5 +2307,6 @@ class PlaybackController @Inject constructor(
         private const val STANDBY_POLL_MS = 500L
         /** Long enough for a slow link to answer: a weak link must not read as no link. */
         private const val SERVER_CHECK_TIMEOUT_MS = 6_000
+        private const val RADIO_NOW_PLAYING_POLL_MS = 25_000L
     }
 }
