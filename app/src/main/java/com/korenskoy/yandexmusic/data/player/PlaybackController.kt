@@ -2148,26 +2148,48 @@ class PlaybackController @Inject constructor(
         startRadioNowPlayingUpdates(track.idString, station)
     }
 
+    private fun defaultRadioArtists(station: RadioStation): List<ArtistDto> =
+        listOf(ArtistDto(id = JsonPrimitive("0"), name = listOfNotNull(context.getString(R.string.radio_live_frequency, station.frequency), station.format).joinToString(" • ")))
+
     private fun startRadioNowPlayingUpdates(trackId: String, station: RadioStation) {
         radioNowPlayingJob?.cancel()
-        if (!station.supportsRecentlyPlayed) return
+        if (!station.supportsWidgets && !station.supportsRecentlyPlayed) return
         radioNowPlayingJob = scope.launch {
             while (currentCoroutineContext().isActive && _currentTrack.value?.idString == trackId) {
                 val nowPlaying = radioRepository.fetchNowPlaying(station)
                 if (nowPlaying != null) {
                     applyRadioNowPlaying(trackId, station, nowPlaying)
                 }
-                delay(RADIO_NOW_PLAYING_POLL_MS)
+                delay(computeRadioPollDelayMs(nowPlaying?.pollAfterMs))
             }
         }
     }
 
+    private fun computeRadioPollDelayMs(serverPollAfterMs: Long?): Long =
+        (serverPollAfterMs ?: RADIO_NOW_PLAYING_POLL_MS).coerceIn(RADIO_POLL_MIN_MS, RADIO_POLL_MAX_MS)
+
     private fun applyRadioNowPlaying(trackId: String, station: RadioStation, nowPlaying: RadioNowPlaying) {
         val current = _currentTrack.value?.takeIf { it.idString == trackId } ?: return
-        val nextArtists = nowPlaying.title?.let { listOf(ArtistDto(id = JsonPrimitive("0"), name = it)) } ?: current.artists
-        val nextCover = nowPlaying.coverUri?.takeIf { it.isNotBlank() } ?: stationLogoUri(station) ?: current.coverUri
+        val nextArtists = when {
+            nowPlaying.title != null -> listOf(ArtistDto(id = JsonPrimitive("0"), name = nowPlaying.title))
+            nowPlaying.isAuthoritative -> defaultRadioArtists(station)
+            else -> current.artists
+        }
+        val nextCover = when {
+            !nowPlaying.coverUri.isNullOrBlank() -> nowPlaying.coverUri
+            nowPlaying.isAuthoritative -> stationLogoUri(station) ?: current.coverUri
+            else -> current.coverUri
+        }
         if (nextArtists != current.artists || nextCover != current.coverUri) {
-            _currentTrack.value = current.copy(artists = nextArtists, coverUri = nextCover)
+            val updated = current.copy(artists = nextArtists, coverUri = nextCover)
+            _currentTrack.value = updated
+            playerRepository.updateCurrentMetadata(
+                trackId = trackId,
+                title = updated.title,
+                artist = updated.artists.firstOrNull()?.name,
+                coverUrl = coverUrlFor(updated),
+                albumTitle = updated.albums.firstOrNull()?.title
+            )
         }
     }
 
@@ -2182,7 +2204,7 @@ class PlaybackController @Inject constructor(
     private fun radioTrackFor(station: RadioStation) = TrackDetailsDto(
         id = JsonPrimitive("radio_${station.id}"),
         title = station.name,
-        artists = listOf(ArtistDto(id = JsonPrimitive("0"), name = listOfNotNull(context.getString(R.string.radio_live_frequency, station.frequency), station.format).joinToString(" • "))),
+        artists = defaultRadioArtists(station),
         coverUri = stationLogoUri(station),
         durationMs = 0,
         isRadio = true,
@@ -2312,6 +2334,8 @@ class PlaybackController @Inject constructor(
         private const val STANDBY_POLL_MS = 500L
         /** Long enough for a slow link to answer: a weak link must not read as no link. */
         private const val SERVER_CHECK_TIMEOUT_MS = 6_000
-        private const val RADIO_NOW_PLAYING_POLL_MS = 25_000L
+        private const val RADIO_POLL_MIN_MS = 3_000L
+        private const val RADIO_NOW_PLAYING_POLL_MS = 5_000L
+        private const val RADIO_POLL_MAX_MS = 8_000L
     }
 }

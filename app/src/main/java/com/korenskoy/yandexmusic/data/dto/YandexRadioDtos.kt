@@ -101,3 +101,25 @@ data class YandexRadioRecentTrackDto(
     @SerialName("yandexCover") val yandexCover: String? = null,
     @SerialName("externalCover") val externalCover: String? = null
 )
+
+@Serializable
+data class YandexRadioWidgetsResponseDto(
+    @SerialName("widgets") val widgets: List<YandexRadioWidgetDto> = emptyList(),
+    @SerialName("timestamp") val timestamp: Long? = null,
+    @SerialName("pollAfterMs") val pollAfterMs: Long? = null
+)
+
+@Serializable
+data class YandexRadioWidgetDto(
+    @SerialName("id") val id: String? = null,
+    @SerialName("type") val type: String? = null,
+    @SerialName("track") val track: YandexRadioRecentTrackDto? = null,
+    @SerialName("show") val show: YandexRadioShowDto? = null
+)
+
+@Serializable
+data class YandexRadioShowDto(
+    @SerialName("id") val id: String? = null,
+    @SerialName("name") val name: String? = null,
+    @SerialName("imageUrl") val imageUrl: String? = null
+)

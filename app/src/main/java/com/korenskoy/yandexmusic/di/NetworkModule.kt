@@ -97,6 +97,7 @@ object NetworkModule {
         // Yandex Radio public endpoints reject invalid/expired Music OAuth tokens with 401
         // while serving stations, HLS URLs and recently-played anonymously.
         val radioClient = okHttpClient.newBuilder()
+            .cache(null)
             .apply { interceptors().removeAll { it is AuthInterceptor } }
             .addInterceptor { chain ->
                 val req = chain.request()

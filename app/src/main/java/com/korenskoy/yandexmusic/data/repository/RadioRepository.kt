@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.korenskoy.yandexmusic.data.dto.YandexRadioRecentTrackDto
 import com.korenskoy.yandexmusic.data.dto.YandexRadioStationDto
+import com.korenskoy.yandexmusic.data.dto.YandexRadioWidgetDto
+import com.korenskoy.yandexmusic.data.dto.YandexRadioWidgetsResponseDto
 import com.korenskoy.yandexmusic.data.network.YandexRadioApi
 import com.korenskoy.yandexmusic.domain.model.RadioCategory
 import com.korenskoy.yandexmusic.domain.model.RadioStation
@@ -37,7 +39,9 @@ import javax.inject.Singleton
 /** Live track title ("Artist — Title") and optional artwork URL returned by recently-played. */
 data class RadioNowPlaying(
     val title: String?,
-    val coverUri: String? = null
+    val coverUri: String? = null,
+    val pollAfterMs: Long? = null,
+    val isAuthoritative: Boolean = true
 )
 
 private val Context.radioDataStore: DataStore<Preferences> by preferencesDataStore(name = "radio_settings")
@@ -160,16 +164,21 @@ class RadioRepository @Inject constructor(
         return station.streamUrl.takeIf { it.startsWith("https://") }
     }
 
-    /** Returns the currently airing track ("Artist — Title") and optional artwork URL when supported. */
+    /** Returns what is airing right now (preferring live widgets over recently-played history). */
     suspend fun fetchNowPlaying(station: RadioStation): RadioNowPlaying? {
         val remote = api ?: return null
         val streamId = station.streamSlug.ifBlank { station.streamShortSlug }
-        if (!station.supportsRecentlyPlayed || streamId.isBlank()) return null
+        if (streamId.isBlank()) return null
+        if (station.supportsWidgets) {
+            val widgets = runCatching { remote.getWidgets(station.id, streamId) }.getOrNull()
+            if (widgets != null) return parseWidgetResponse(widgets)
+        }
+        if (!station.supportsRecentlyPlayed) return null
         val recent = runCatching {
             remote.getRecentlyPlayed(station.id, streamId)
         }.getOrNull()?.tracks.orEmpty()
         val track = recent.firstOrNull()?.track ?: return null
-        return parseRecentTrack(track)
+        return parseRecentTrack(track)?.copy(isAuthoritative = false)
     }
 
     suspend fun addFavorite(stationId: String) {
@@ -255,9 +264,9 @@ class RadioRepository @Inject constructor(
         }
 
         val freq = stream?.frequencyLabel ?: fallback?.frequency ?: "Online"
-        val supportsRecent = "recently-played" in dto.availableFeatures ||
-            "recently-played" in (stream?.availableFeatures ?: emptyList()) ||
-            (fallback?.supportsRecentlyPlayed == true)
+        val features = dto.availableFeatures + (stream?.availableFeatures ?: emptyList())
+        val supportsRecent = "recently-played" in features || (fallback?.supportsRecentlyPlayed == true)
+        val supportsWidgets = if (features.isNotEmpty()) "widgets" in features else (fallback?.supportsWidgets ?: true)
 
         return RadioStation(
             id = slug,
@@ -273,7 +282,8 @@ class RadioRepository @Inject constructor(
             streamSlug = streamSlug,
             streamShortSlug = shortSlug,
             listenersCount = dto.listeners?.count ?: fallback?.listenersCount ?: 0,
-            supportsRecentlyPlayed = supportsRecent
+            supportsRecentlyPlayed = supportsRecent,
+            supportsWidgets = supportsWidgets
         )
     }
 
@@ -285,6 +295,26 @@ class RadioRepository @Inject constructor(
         private const val CACHE_FILE_NAME = "yandex_radio_cache_v2.json"
         private const val MAX_PAGES = 8
         private const val PAGE_LIMIT = 100
+
+        fun parseWidgetResponse(response: YandexRadioWidgetsResponseDto): RadioNowPlaying {
+            val poll = response.pollAfterMs
+            val trackWidget = response.widgets.firstOrNull { it.type == "music_track" && it.track != null }
+            if (trackWidget?.track != null) {
+                val parsed = parseRecentTrack(trackWidget.track)
+                if (parsed != null) return parsed.copy(pollAfterMs = poll, isAuthoritative = true)
+            }
+            val showWidget = response.widgets.firstOrNull { it.type == "show" && !it.show?.name.isNullOrBlank() }
+            if (showWidget != null) {
+                return parseShowWidget(showWidget, poll)
+            }
+            return RadioNowPlaying(title = null, coverUri = null, pollAfterMs = poll, isAuthoritative = true)
+        }
+
+        private fun parseShowWidget(widget: YandexRadioWidgetDto, pollAfterMs: Long?): RadioNowPlaying {
+            val showName = widget.show?.name?.trim()?.takeIf { it.isNotEmpty() }
+            val showCover = widget.show?.imageUrl?.takeIf { it.isNotBlank() }?.let(::normalizeLogoUrl)?.takeIf { it.isNotBlank() }
+            return RadioNowPlaying(title = showName, coverUri = showCover, pollAfterMs = pollAfterMs, isAuthoritative = true)
+        }
 
         fun parseRecentTrack(track: YandexRadioRecentTrackDto): RadioNowPlaying? {
             val artist = track.artist?.trim().orEmpty()

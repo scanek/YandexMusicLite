@@ -21,7 +21,8 @@ data class RadioStation(
     val streamSlug: String = "",
     val streamShortSlug: String = "",
     val listenersCount: Int = 0,
-    val supportsRecentlyPlayed: Boolean = false
+    val supportsRecentlyPlayed: Boolean = false,
+    val supportsWidgets: Boolean = true
 )
 
 enum class RadioCategory(val title: String) {

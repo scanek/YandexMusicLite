@@ -67,6 +67,15 @@ interface PlayerRepository {
      */
     fun switchSource(trackId: String, url: String, title: String?, artist: String?, coverUrl: String?, albumTitle: String? = null) = Unit
 
+    /** Updates metadata/artwork on the active item without restarting playback (used for live radio tracks). */
+    fun updateCurrentMetadata(
+        trackId: String,
+        title: String?,
+        artist: String?,
+        coverUrl: String?,
+        albumTitle: String? = null
+    ) = Unit
+
     /** Music in hand ahead of the playing position; as good as unlimited when unknown. */
     val bufferedAheadMs: Long get() = Long.MAX_VALUE
 

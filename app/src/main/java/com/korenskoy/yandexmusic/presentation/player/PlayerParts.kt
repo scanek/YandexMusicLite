@@ -378,7 +378,7 @@ internal fun PlayerCover(
                     // A new track's cover slides in from the side it came from, inside the same frame
                     AnimatedContent(
                         targetState = track,
-                        contentKey = { it.idString },
+                        contentKey = { "${it.idString}|${it.coverUri.orEmpty()}" },
                         transitionSpec = { trackChange(direction, lite) },
                         label = "cover_change"
                     ) { shown ->

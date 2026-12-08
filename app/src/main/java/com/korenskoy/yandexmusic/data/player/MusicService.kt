@@ -181,14 +181,15 @@ class MusicService : MediaLibraryService() {
         }
 
         // Legacy broadcasts expected by Chinese OEM head units (Lixiang, Changan, Geely, FYT) for launcher widgets/cluster.
-        var lastBroadcastTrackId: String? = null
+        var lastBroadcastMetaKey: String? = null
         serviceScope.launch {
             combine(playbackController.currentTrack, playerRepository.isPlaying) { track, playing -> track to playing }
                 .distinctUntilChanged()
                 .collect { (track, playing) ->
                     if (track != null) {
-                        val action = if (track.idString != lastBroadcastTrackId) {
-                            lastBroadcastTrackId = track.idString
+                        val metaKey = "${track.idString}|${track.title.orEmpty()}|${track.artists.joinToString { it.name.orEmpty() }}"
+                        val action = if (metaKey != lastBroadcastMetaKey) {
+                            lastBroadcastMetaKey = metaKey
                             "com.android.music.metachanged"
                         } else {
                             "com.android.music.playstatechanged"

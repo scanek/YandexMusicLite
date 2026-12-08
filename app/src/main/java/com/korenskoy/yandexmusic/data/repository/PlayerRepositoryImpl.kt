@@ -421,6 +421,24 @@ class PlayerRepositoryImpl(
         }
     }
 
+    override fun updateCurrentMetadata(
+        trackId: String,
+        title: String?,
+        artist: String?,
+        coverUrl: String?,
+        albumTitle: String?
+    ) {
+        scope.launch {
+            val metadata = mediaItems.buildMetadata(title, artist, coverUrl, albumTitle)
+            if (_currentTrackId.value != trackId) return@launch
+            val player = activePlayer
+            val index = player.currentMediaItemIndex
+            val currentItem = player.currentMediaItem ?: return@launch
+            if (currentItem.mediaId != trackId || index < 0 || index >= player.mediaItemCount) return@launch
+            player.replaceMediaItem(index, currentItem.buildUpon().setMediaMetadata(metadata).build())
+        }
+    }
+
     /** Switches the audible track on the main thread. */
     private suspend fun startTransition(item: MediaItem, crossfade: Boolean, startPositionMs: Long) {
         val trackId = item.mediaId
@@ -1079,15 +1097,12 @@ private class TrackMediaItemFactory(
 ) {
     private val artworkCache = LruCache<String, ByteArray>(24)
 
-    @OptIn(UnstableApi::class)
-    suspend fun build(
-        trackId: String,
-        uri: String,
+    suspend fun buildMetadata(
         title: String?,
         artist: String?,
         coverUrl: String?,
         albumTitle: String? = null
-    ): MediaItem {
+    ): MediaMetadata {
         val metadata = MediaMetadata.Builder()
             .setTitle(title ?: "Unknown Track")
             .setDisplayTitle(title ?: "Unknown Track")
@@ -1103,7 +1118,19 @@ private class TrackMediaItemFactory(
                 remoteArtwork(coverUrl)?.let { metadata.setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
             }
         }
-        val mediaMetadata = metadata.build()
+        return metadata.build()
+    }
+
+    @OptIn(UnstableApi::class)
+    suspend fun build(
+        trackId: String,
+        uri: String,
+        title: String?,
+        artist: String?,
+        coverUrl: String?,
+        albumTitle: String? = null
+    ): MediaItem {
+        val mediaMetadata = buildMetadata(title, artist, coverUrl, albumTitle)
         val builder = MediaItem.Builder()
             .setMediaId(trackId)
             .setUri(uri)
