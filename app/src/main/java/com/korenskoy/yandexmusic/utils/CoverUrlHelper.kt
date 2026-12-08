@@ -47,7 +47,7 @@ fun String?.toCoverUrl(size: CoverSize): String? {
     }
     if (isBlank() || startsWith("/")) return this
     if (!contains("%%")) {
-        return if (!startsWith("http://") && !startsWith("https://") && !contains("://") && startsWith("avatars")) "https://$this" else this
+        return if (startsWith("avatars") && !contains("://")) "https://$this" else this
     }
     return (if (startsWith("http")) this else "https://$this").replace("%%", size.spec)
 }

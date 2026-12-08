@@ -227,7 +227,7 @@ abstract class LayoutAuditBase(private val screen: String, private val qualifier
         val radio = CarRadio(stations, setOf(stations[0].id, stations[3].id, stations[9].id, stations[14].id), onAir = stations[0].id, onPlay = {}, onToggleFavourite = {})
         val station = TrackDetailsDto(
             id = JsonPrimitive("radio_${stations[0].id}"), title = stations[0].name,
-            artists = listOf(ArtistDto(name = stations[0].subtitle)), durationMs = 0, isRadio = true
+            artists = listOf(ArtistDto(name = "Прямой эфир • ${stations[0].frequency}")), durationMs = 0, isRadio = true
         )
         val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         CarScreen(
