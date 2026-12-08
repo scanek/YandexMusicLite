@@ -763,12 +763,11 @@ class PlaybackController @Inject constructor(
             }
             // The head unit slept with the track paused: its link and sound output are gone, it opens afresh
             val rested = afterRest.staleFor()
-            if (rested == null) {
-                if (playerRepository.resume()) {
-                    if (current.isRadio) stationFor(current.idString)?.let { startRadioNowPlayingUpdates(current.idString, it) }
-                    return
-                }
-            } else {
+            if (rested == null && playerRepository.resume()) {
+                resumeRadioNowPlayingIfNeeded(current)
+                return
+            }
+            if (rested != null) {
                 afterRest.onPlaying()
                 journal.record(PlaybackJournal.Kind.REOPENED_AFTER_REST, title = current.title, valueMs = rested)
                 resolveAndPlay(current, crossfade = false, startPositionMs = progress.value)
@@ -2142,6 +2141,12 @@ class PlaybackController @Inject constructor(
 
     private fun stationLogoUri(station: RadioStation): String? =
         station.iconRes?.let { "android.resource://${BuildConfig.APPLICATION_ID}/$it" } ?: station.logoUrl.ifEmpty { null }
+
+    private fun resumeRadioNowPlayingIfNeeded(track: TrackDetailsDto) {
+        if (!track.isRadio) return
+        val station = stationFor(track.idString) ?: return
+        startRadioNowPlayingUpdates(track.idString, station)
+    }
 
     private fun startRadioNowPlayingUpdates(trackId: String, station: RadioStation) {
         radioNowPlayingJob?.cancel()
