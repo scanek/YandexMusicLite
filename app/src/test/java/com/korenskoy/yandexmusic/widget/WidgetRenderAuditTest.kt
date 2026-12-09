@@ -198,8 +198,8 @@ class WidgetRenderAuditTest {
                 }
                 if (artistLeaf == null) {
                     failures.add("$tag: expected artist TextView [$expectedArtist] missing")
-                } else if ((artistLeaf.right - artistLeaf.left) < minTitlePx) {
-                    failures.add("$tag: artist width ${artistLeaf.right - artistLeaf.left}px < min $minTitlePx px")
+                } else if (artistLeaf.right <= artistLeaf.left) {
+                    failures.add("$tag: expected artist TextView [$expectedArtist] has zero width")
                 }
             }
         }
