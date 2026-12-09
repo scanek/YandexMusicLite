@@ -19,7 +19,6 @@
         android:duplicateParentState="false"
         android:ellipsize="end"
         android:focusable="false"
-        android:includeFontPadding="false"
         android:maxLines="1" />
 
     <TextView
@@ -30,7 +29,6 @@
         android:duplicateParentState="false"
         android:ellipsize="end"
         android:focusable="false"
-        android:includeFontPadding="false"
         android:maxLines="1" />
 
     <TextView
@@ -41,7 +39,6 @@
         android:duplicateParentState="false"
         android:ellipsize="end"
         android:focusable="false"
-        android:includeFontPadding="false"
         android:maxLines="1" />
 
     <TextView
@@ -52,6 +49,5 @@
         android:duplicateParentState="false"
         android:ellipsize="end"
         android:focusable="false"
-        android:includeFontPadding="false"
         android:maxLines="1" />
 </ViewFlipper>

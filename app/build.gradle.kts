@@ -136,6 +136,9 @@ android {
         // The layout audit runs on the Android versions it is given: -PauditSdks=28,30,33,35,36 before a release (9,
         // 11, 13, 15, 16); Android 15 alone otherwise, so CI stays quick
         unitTests.all {
+            it.testLogging {
+                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            }
             it.systemProperty("robolectric.enabledSdks", providers.gradleProperty("auditSdks").getOrElse("35"))
             // The report of «В авто»'s button sizes in millimetres (CarSizeReport), only when asked: -PcarSizeReport
             it.systemProperty("carSizeReport", providers.gradleProperty("carSizeReport").map { "true" }.getOrElse("false"))

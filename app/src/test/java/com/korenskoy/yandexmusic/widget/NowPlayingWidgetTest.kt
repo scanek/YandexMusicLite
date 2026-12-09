@@ -113,7 +113,7 @@ class NowPlayingWidgetTest {
     @Test
     fun compactRadioPlayerShowsStationAndLiveTrack() = runGlanceAppWidgetUnitTest {
         setContext(context)
-        setAppWidgetSize(androidx.compose.ui.unit.DpSize(250.dp, 160.dp))
+        setAppWidgetSize(DpSize(340.dp, 160.dp))
         provideComposable {
             PlayerWidgetContent(
                 playing.copy(

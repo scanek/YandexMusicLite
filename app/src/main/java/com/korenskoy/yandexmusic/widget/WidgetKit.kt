@@ -474,7 +474,7 @@ internal fun WidgetText(
     val fontScale = context.resources.configuration.fontScale.coerceAtLeast(1f)
     val slides = if (scrollWidthDp != null && text.isNotBlank()) {
         val charsPerLine = tickerCharsPerLine(scrollWidthDp, size.value, fontScale, bold)
-        splitTickerSlides(text, charsPerLine, lines = lines)
+        splitTickerSlides(text, charsPerLine * lines.coerceAtLeast(1))
     } else {
         listOf(text)
     }
@@ -487,7 +487,8 @@ internal fun WidgetText(
             slides = slides,
             sizeSp = size.value,
             colorArgb = color.getColor(context).toArgb(),
-            bold = bold
+            bold = bold,
+            lines = lines
         )
         AndroidRemoteViews(remoteViews, modifier = modifier.fillMaxWidth())
     }
@@ -510,13 +511,11 @@ internal fun tickerCharsPerLine(availWidthDp: Float, fontSizeSp: Float, fontScal
 internal fun splitTickerSlides(
     text: String,
     maxChars: Int,
-    lines: Int = 1,
     maxSlides: Int = 4
 ): List<String> {
     val clean = text.trim()
     val safeMax = maxChars.coerceAtLeast(8)
-    val staticLimit = safeMax * lines.coerceAtLeast(1)
-    if (clean.length <= staticLimit || maxSlides <= 1) return listOf(clean)
+    if (clean.length <= safeMax || maxSlides <= 1) return listOf(clean)
 
     val slides = mutableListOf<String>()
     var pos = 0
@@ -548,12 +547,20 @@ internal fun splitTickerSlides(
     return slides.ifEmpty { listOf(clean) }
 }
 
+private fun tickerSlideLabel(slide: String, bold: Boolean): CharSequence {
+    if (!bold) return slide
+    return SpannableString(slide).apply {
+        setSpan(StyleSpan(Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+}
+
 private fun buildTickerRemoteViews(
     context: Context,
     slides: List<String>,
     sizeSp: Float,
     colorArgb: Int,
-    bold: Boolean
+    bold: Boolean,
+    lines: Int
 ): RemoteViews {
     val layoutRes = when (slides.size) {
         2 -> R.layout.widget_ticker_2
@@ -566,21 +573,19 @@ private fun buildTickerRemoteViews(
         R.id.widget_ticker_slide_2,
         R.id.widget_ticker_slide_3
     )
-    return RemoteViews(context.packageName, layoutRes).apply {
-        for (i in slides.indices) {
-            val id = slideIds[i]
-            val label: CharSequence = if (bold) {
-                SpannableString(slides[i]).apply {
-                    setSpan(StyleSpan(Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
-            } else {
-                slides[i]
-            }
-            setTextViewText(id, label)
-            setTextColor(id, colorArgb)
-            setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, sizeSp)
+    val clampedLines = lines.coerceAtLeast(1)
+    val remoteViews = RemoteViews(context.packageName, layoutRes)
+    for (i in slides.indices) {
+        val id = slideIds[i]
+        remoteViews.setTextViewText(id, tickerSlideLabel(slides[i], bold))
+        remoteViews.setTextColor(id, colorArgb)
+        remoteViews.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        if (clampedLines > 1) {
+            remoteViews.setInt(id, "setMaxLines", clampedLines)
+            remoteViews.setInt(id, "setMinLines", clampedLines)
         }
     }
+    return remoteViews
 }
 
 /** The actions every widget offers. */
