@@ -2,7 +2,7 @@
 <ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_ticker_flipper"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
+    android:layout_height="match_parent"
     android:autoStart="true"
     android:clickable="false"
     android:duplicateParentState="false"
@@ -14,40 +14,48 @@
     <TextView
         android:id="@+id/widget_ticker_slide_0"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="match_parent"
         android:clickable="false"
         android:duplicateParentState="false"
         android:ellipsize="end"
         android:focusable="false"
+        android:gravity="center_vertical|start"
+        android:includeFontPadding="false"
         android:maxLines="1" />
 
     <TextView
         android:id="@+id/widget_ticker_slide_1"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="match_parent"
         android:clickable="false"
         android:duplicateParentState="false"
         android:ellipsize="end"
         android:focusable="false"
+        android:gravity="center_vertical|start"
+        android:includeFontPadding="false"
         android:maxLines="1" />
 
     <TextView
         android:id="@+id/widget_ticker_slide_2"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="match_parent"
         android:clickable="false"
         android:duplicateParentState="false"
         android:ellipsize="end"
         android:focusable="false"
+        android:gravity="center_vertical|start"
+        android:includeFontPadding="false"
         android:maxLines="1" />
 
     <TextView
         android:id="@+id/widget_ticker_slide_3"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="match_parent"
         android:clickable="false"
         android:duplicateParentState="false"
         android:ellipsize="end"
         android:focusable="false"
+        android:gravity="center_vertical|start"
+        android:includeFontPadding="false"
         android:maxLines="1" />
 </ViewFlipper>

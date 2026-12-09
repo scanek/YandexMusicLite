@@ -482,6 +482,7 @@ internal fun WidgetText(
     if (slides.size <= 1) {
         Text(text, modifier = modifier, maxLines = lines, style = TextStyle(color = color, fontSize = size, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal))
     } else {
+        val tickerHeightDp = widgetLineDp(size.value, fontScale) * lines.coerceAtLeast(1)
         val remoteViews = buildTickerRemoteViews(
             context = context,
             slides = slides,
@@ -490,7 +491,7 @@ internal fun WidgetText(
             bold = bold,
             lines = lines
         )
-        AndroidRemoteViews(remoteViews, modifier = modifier.fillMaxWidth())
+        AndroidRemoteViews(remoteViews, modifier = modifier.fillMaxWidth().height(tickerHeightDp.dp))
     }
 }
 
