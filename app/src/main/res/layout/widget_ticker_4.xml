@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_ticker_flipper"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:autoStart="true"
+    android:clickable="false"
+    android:duplicateParentState="false"
+    android:flipInterval="3000"
+    android:focusable="false"
+    android:inAnimation="@anim/widget_ticker_in"
+    android:outAnimation="@anim/widget_ticker_out">
+
+    <TextView
+        android:id="@+id/widget_ticker_slide_0"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clickable="false"
+        android:duplicateParentState="false"
+        android:ellipsize="end"
+        android:focusable="false"
+        android:includeFontPadding="false"
+        android:maxLines="1" />
+
+    <TextView
+        android:id="@+id/widget_ticker_slide_1"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clickable="false"
+        android:duplicateParentState="false"
+        android:ellipsize="end"
+        android:focusable="false"
+        android:includeFontPadding="false"
+        android:maxLines="1" />
+
+    <TextView
+        android:id="@+id/widget_ticker_slide_2"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clickable="false"
+        android:duplicateParentState="false"
+        android:ellipsize="end"
+        android:focusable="false"
+        android:includeFontPadding="false"
+        android:maxLines="1" />
+
+    <TextView
+        android:id="@+id/widget_ticker_slide_3"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clickable="false"
+        android:duplicateParentState="false"
+        android:ellipsize="end"
+        android:focusable="false"
+        android:includeFontPadding="false"
+        android:maxLines="1" />
+</ViewFlipper>

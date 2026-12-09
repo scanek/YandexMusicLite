@@ -77,18 +77,24 @@ fun PlayerWidgetContent(now: WidgetNow) {
                 modifier = GlanceModifier.fillMaxWidth().defaultWeight().clickable(WidgetActions.open(context, MainTab.CAR.route)),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val coverGap = if (spec.cover >= 140f) 18f else if (spec.cover < 44f) 10f else 14f
+                val textAvailW = (
+                    w - 2f * spec.pad -
+                        (if (spec.showCover) spec.cover + coverGap else 0f) -
+                        (if (spec.headerLike) 46f else 0f)
+                    ).coerceAtLeast(48f)
                 if (spec.showCover) {
                     val noteDp = (spec.cover * 0.44f).roundToInt().coerceAtLeast(18).toFloat()
                     CoverArtBox(now, side = spec.cover, cornerDp = spec.coverRadius, noteSize = noteDp, theme = theme)
-                    Spacer(GlanceModifier.width(if (spec.cover >= 140f) 18.dp else if (spec.cover < 44f) 10.dp else 14.dp))
+                    Spacer(GlanceModifier.width(coverGap.dp))
                 }
                 Column(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
                     if (spec.showSource) {
                         now.source?.let { WidgetText(it, spec.sourceSp.sp, theme.caps, bold = true) }
                     }
-                    WidgetText(now.title.orEmpty(), spec.titleSp.sp, theme.text, bold = true, lines = spec.titleLines)
+                    WidgetText(now.title.orEmpty(), spec.titleSp.sp, theme.text, bold = true, lines = spec.titleLines, scrollWidthDp = textAvailW)
                     if (spec.showArtist) {
-                        WidgetText(now.artist.orEmpty(), spec.artistSp.sp, theme.textSoft)
+                        WidgetText(now.artist.orEmpty(), spec.artistSp.sp, theme.textSoft, scrollWidthDp = textAvailW)
                     }
                 }
                 if (spec.headerLike) {
@@ -390,8 +396,9 @@ private fun CoverSquareContent(context: Context, now: WidgetNow, w: Float, h: Fl
             bottomMod.padding(start = spec.pad.dp, end = spec.pad.dp, top = 20.dp, bottom = spec.pad.dp)
         ) {
             if (spec.showText) {
-                WidgetText(now.title.orEmpty(), spec.titleSp.sp, overlayTheme.text, bold = true)
-                WidgetText(now.artist.orEmpty(), spec.artistSp.sp, overlayTheme.textSoft)
+                val textAvailW = (w - 2f * spec.pad).coerceAtLeast(48f)
+                WidgetText(now.title.orEmpty(), spec.titleSp.sp, overlayTheme.text, bold = true, scrollWidthDp = textAvailW)
+                WidgetText(now.artist.orEmpty(), spec.artistSp.sp, overlayTheme.textSoft, scrollWidthDp = textAvailW)
                 Spacer(GlanceModifier.height(8.dp))
             }
             CoverControlsRow(
@@ -417,9 +424,10 @@ private fun CoverTallContent(context: Context, now: WidgetNow, w: Float, h: Floa
         CoverArtBox(now = now, side = spec.artSide, cornerDp = spec.artCorner, noteSize = spec.noteSize, theme = theme, onOpen = openPlayer)
         Spacer(GlanceModifier.height(spec.blockGap.dp))
         if (spec.showText) {
+            val textAvailW = (w - 2f * spec.pad).coerceAtLeast(48f)
             Column(GlanceModifier.fillMaxWidth().clickable(openPlayer)) {
-                WidgetText(now.title.orEmpty(), spec.titleSp.sp, theme.text, bold = true, lines = spec.titleLines)
-                WidgetText(now.artist.orEmpty(), spec.artistSp.sp, theme.textSoft)
+                WidgetText(now.title.orEmpty(), spec.titleSp.sp, theme.text, bold = true, lines = spec.titleLines, scrollWidthDp = textAvailW)
+                WidgetText(now.artist.orEmpty(), spec.artistSp.sp, theme.textSoft, scrollWidthDp = textAvailW)
             }
             Spacer(GlanceModifier.height(spec.blockGap.dp))
         }
@@ -449,9 +457,10 @@ private fun CoverWideContent(context: Context, now: WidgetNow, w: Float, h: Floa
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (spec.showText) {
+                val textAvailW = (w - 2f * spec.pad - spec.artSide - spec.artGap).coerceAtLeast(48f)
                 Column(GlanceModifier.fillMaxWidth().clickable(openPlayer)) {
-                    WidgetText(now.title.orEmpty(), spec.titleSp.sp, theme.text, bold = true, lines = spec.titleLines)
-                    WidgetText(now.artist.orEmpty(), spec.artistSp.sp, theme.textSoft)
+                    WidgetText(now.title.orEmpty(), spec.titleSp.sp, theme.text, bold = true, lines = spec.titleLines, scrollWidthDp = textAvailW)
+                    WidgetText(now.artist.orEmpty(), spec.artistSp.sp, theme.textSoft, scrollWidthDp = textAvailW)
                 }
                 Spacer(GlanceModifier.height(spec.blockGap.dp))
             }

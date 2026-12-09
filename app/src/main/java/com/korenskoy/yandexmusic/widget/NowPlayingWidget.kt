@@ -85,9 +85,9 @@ fun LineWidget(now: WidgetNow) {
                 Spacer(GlanceModifier.width(spec.coverGap.dp))
             }
             Column(modifier = GlanceModifier.defaultWeight()) {
-                WidgetText(now.title.orEmpty(), 15.sp, theme.text, bold = true)
+                WidgetText(now.title.orEmpty(), 15.sp, theme.text, bold = true, scrollWidthDp = spec.textW)
                 if (spec.showArtist) {
-                    WidgetText(now.artist.orEmpty(), 12.sp, theme.textSoft)
+                    WidgetText(now.artist.orEmpty(), 12.sp, theme.textSoft, scrollWidthDp = spec.textW)
                 }
                 if (spec.showProgress && now.progress != null) {
                     Spacer(GlanceModifier.height(6.dp))

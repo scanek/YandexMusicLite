@@ -11,8 +11,14 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.Typeface
 import android.os.Build
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.StyleSpan
+import android.util.TypedValue
 import android.view.KeyEvent
+import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -21,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
@@ -31,8 +38,10 @@ import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
 import androidx.glance.action.Action
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.action.actionSendBroadcast
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
@@ -452,8 +461,126 @@ internal fun WidgetRound(
 }
 
 @Composable
-internal fun WidgetText(text: String, size: TextUnit, color: ColorProvider = WidgetColors.text, bold: Boolean = false, modifier: GlanceModifier = GlanceModifier, lines: Int = 1) {
-    Text(text, modifier = modifier, maxLines = lines, style = TextStyle(color = color, fontSize = size, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal))
+internal fun WidgetText(
+    text: String,
+    size: TextUnit,
+    color: ColorProvider = WidgetColors.text,
+    bold: Boolean = false,
+    modifier: GlanceModifier = GlanceModifier,
+    lines: Int = 1,
+    scrollWidthDp: Float? = null
+) {
+    val context = LocalContext.current
+    val fontScale = context.resources.configuration.fontScale.coerceAtLeast(1f)
+    val slides = if (scrollWidthDp != null && text.isNotBlank()) {
+        val charsPerLine = tickerCharsPerLine(scrollWidthDp, size.value, fontScale, bold)
+        splitTickerSlides(text, charsPerLine, lines = lines)
+    } else {
+        listOf(text)
+    }
+
+    if (slides.size <= 1) {
+        Text(text, modifier = modifier, maxLines = lines, style = TextStyle(color = color, fontSize = size, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal))
+    } else {
+        val remoteViews = buildTickerRemoteViews(
+            context = context,
+            slides = slides,
+            sizeSp = size.value,
+            colorArgb = color.getColor(context).toArgb(),
+            bold = bold
+        )
+        AndroidRemoteViews(remoteViews, modifier = modifier.fillMaxWidth())
+    }
+}
+
+/**
+ * Estimates single-line character capacity for widget text inside [availWidthDp].
+ * Uses proportional glyph width factors so overflow triggers ViewFlipper paging before clipping.
+ */
+internal fun tickerCharsPerLine(availWidthDp: Float, fontSizeSp: Float, fontScale: Float, bold: Boolean): Int {
+    val glyphFactor = if (bold) 0.58f else 0.50f
+    val charDp = (fontSizeSp * fontScale * glyphFactor).coerceAtLeast(4f)
+    return ((availWidthDp - 4f) / charDp).toInt().coerceAtLeast(8)
+}
+
+/**
+ * Splits [text] into up to [maxSlides] readable chunks of at most [maxChars] characters for
+ * Android 9-compatible ViewFlipper sliding in widgets, or a single item when it fits on [lines].
+ */
+internal fun splitTickerSlides(
+    text: String,
+    maxChars: Int,
+    lines: Int = 1,
+    maxSlides: Int = 4
+): List<String> {
+    val clean = text.trim()
+    val safeMax = maxChars.coerceAtLeast(8)
+    val staticLimit = safeMax * lines.coerceAtLeast(1)
+    if (clean.length <= staticLimit || maxSlides <= 1) return listOf(clean)
+
+    val slides = mutableListOf<String>()
+    var pos = 0
+    while (pos < clean.length && slides.size < maxSlides) {
+        val remaining = clean.length - pos
+        val isLastAllowed = slides.size == maxSlides - 1
+        if (remaining <= safeMax || isLastAllowed) {
+            val tail = clean.substring(pos).trimStart()
+            val formatted = if (tail.length <= safeMax) tail else tail.take(safeMax - 1).trimEnd() + "\u2026"
+            slides += formatted
+            break
+        }
+        val cutCap = (pos + safeMax - 1).coerceAtMost(clean.length)
+        val minKeep = if (slides.isEmpty() && clean.length >= 6) maxOf(6, safeMax / 2) else (safeMax / 2).coerceAtLeast(6)
+        val minCut = (pos + minKeep).coerceAtMost(cutCap)
+        val window = clean.substring(pos, cutCap)
+        val spaceIdx = window.lastIndexOf(' ')
+        val dashIdx = window.lastIndexOf('\u2014')
+        val splitOffset = when {
+            dashIdx >= minCut - pos -> dashIdx + 1
+            spaceIdx >= minCut - pos -> spaceIdx
+            else -> cutCap - pos
+        }
+        val chunk = clean.substring(pos, pos + splitOffset).trimEnd()
+        slides += (chunk.ifEmpty { clean.substring(pos, cutCap) }) + "\u2026"
+        pos += splitOffset
+        while (pos < clean.length && clean[pos] == ' ') pos++
+    }
+    return slides.ifEmpty { listOf(clean) }
+}
+
+private fun buildTickerRemoteViews(
+    context: Context,
+    slides: List<String>,
+    sizeSp: Float,
+    colorArgb: Int,
+    bold: Boolean
+): RemoteViews {
+    val layoutRes = when (slides.size) {
+        2 -> R.layout.widget_ticker_2
+        3 -> R.layout.widget_ticker_3
+        else -> R.layout.widget_ticker_4
+    }
+    val slideIds = intArrayOf(
+        R.id.widget_ticker_slide_0,
+        R.id.widget_ticker_slide_1,
+        R.id.widget_ticker_slide_2,
+        R.id.widget_ticker_slide_3
+    )
+    return RemoteViews(context.packageName, layoutRes).apply {
+        for (i in slides.indices) {
+            val id = slideIds[i]
+            val label: CharSequence = if (bold) {
+                SpannableString(slides[i]).apply {
+                    setSpan(StyleSpan(Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            } else {
+                slides[i]
+            }
+            setTextViewText(id, label)
+            setTextColor(id, colorArgb)
+            setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        }
+    }
 }
 
 /** The actions every widget offers. */
