@@ -165,10 +165,17 @@ fun MainScreen(
     LaunchedEffect(launch) { viewModel.applyStartMusic(launch) }
     // From a widget: the wave starts (as its knob does: the player may open), a page opens
     LaunchedEffect(waveSignal) { if (waveSignal > 0) viewModel.waveKnob(waveActive = false) }
-    LaunchedEffect(tabSignal) { tabSignal?.second?.let { route -> MainTab.entries.firstOrNull { it.route == route }?.let { chosenTab = it } } }
     val swipeToClose by viewModel.swipeToCloseMiniPlayer.collectAsStateWithLifecycle()
     val animationMode by viewModel.animationMode.collectAsStateWithLifecycle()
     var isPlayerExpanded by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(tabSignal) {
+        tabSignal?.second?.let { route ->
+            MainTab.entries.firstOrNull { it.route == route }?.let { tab ->
+                chosenTab = tab
+                isPlayerExpanded = false
+            }
+        }
+    }
     LaunchedEffect(openPlayerSignal) {
         if (openPlayerSignal == 0) return@LaunchedEffect
         // Opened from the notification, the widget or the assistant before the session is back (the app was closed):

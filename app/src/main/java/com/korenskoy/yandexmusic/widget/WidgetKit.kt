@@ -66,6 +66,7 @@ import com.korenskoy.yandexmusic.domain.model.ThemePolicy
 import com.korenskoy.yandexmusic.domain.model.ThemeScheduleType
 import com.korenskoy.yandexmusic.domain.repository.SettingsRepository
 import com.korenskoy.yandexmusic.utils.CoverSize
+import com.korenskoy.yandexmusic.utils.browserUserAgent
 import com.korenskoy.yandexmusic.utils.toCoverUrl
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -120,11 +121,13 @@ internal object WidgetArtCache {
     @Volatile
     private var entry: Pair<String, Pair<Bitmap?, Bitmap?>>? = null
 
-    fun get(trackId: String): Pair<Bitmap?, Bitmap?>? =
-        entry?.takeIf { it.first == trackId }?.second
+    fun keyFor(trackId: String, coverUri: String?): String = "$trackId|${coverUri.orEmpty()}"
 
-    fun put(trackId: String, art: Pair<Bitmap?, Bitmap?>) {
-        entry = trackId to art
+    fun get(key: String): Pair<Bitmap?, Bitmap?>? =
+        entry?.takeIf { it.first == key }?.second
+
+    fun put(key: String, art: Pair<Bitmap?, Bitmap?>) {
+        entry = key to art
     }
 }
 
@@ -159,19 +162,21 @@ internal fun rememberWidgetNow(context: Context): WidgetNow {
         systemDark = systemDark
     )
     val trackId = track?.idString
-    val cached = remember(trackId) { trackId?.let { WidgetArtCache.get(it) } ?: (null to null) }
-    var art by remember(trackId) { mutableStateOf(cached) }
-    LaunchedEffect(trackId) {
+    val coverUri = track?.coverUri
+    val artKey = trackId?.let { WidgetArtCache.keyFor(it, coverUri) }
+    val cached = remember(artKey) { artKey?.let { WidgetArtCache.get(it) } ?: (null to null) }
+    var art by remember(artKey) { mutableStateOf(cached) }
+    LaunchedEffect(artKey) {
         val current = track
-        if (current == null || trackId == null) {
+        if (current == null || artKey == null) {
             art = null to null
         } else {
-            val hit = WidgetArtCache.get(trackId)
+            val hit = WidgetArtCache.get(artKey)
             if (hit != null && hit.first != null) {
                 art = hit
             } else {
                 val loaded = loadArt(context, current)
-                if (loaded.first != null) WidgetArtCache.put(trackId, loaded)
+                if (loaded.first != null) WidgetArtCache.put(artKey, loaded)
                 art = loaded
             }
         }
@@ -182,7 +187,7 @@ internal fun rememberWidgetNow(context: Context): WidgetNow {
     val duration = shown?.durationMs ?: 0L
     return WidgetNow(
         title = shown?.title,
-        artist = shown?.let { if (it.isRadio) context.getString(R.string.mini_player_live) else it.artists.joinToString { a -> a.name.orEmpty() } },
+        artist = shown?.let { widgetArtistLabel(it, context.getString(R.string.mini_player_live)) },
         isPlaying = isPlaying,
         isLiked = shown != null && (if (shown.isRadio) shown.idString.removePrefix("radio_") in stations else shown.idString in liked),
         isRadio = shown?.isRadio == true,
@@ -206,10 +211,22 @@ internal fun rememberWidgetNow(context: Context): WidgetNow {
  * The cover, and a glow made of it: the cover brought down to a few pixels and drawn large, which smooths it into
  * its own colours (a widget cannot blur).
  */
+internal suspend fun ensureWidgetArtCached(context: Context, track: TrackDetailsDto) {
+    val key = WidgetArtCache.keyFor(track.idString, track.coverUri)
+    if (WidgetArtCache.get(key)?.first != null) return
+    val loaded = loadArt(context, track)
+    if (loaded.first != null) WidgetArtCache.put(key, loaded)
+}
+
 private suspend fun loadArt(context: Context, track: TrackDetailsDto): Pair<Bitmap?, Bitmap?> {
     val uri = track.coverUri ?: return null to null
-    val data = if (uri.startsWith("android.resource") || uri.startsWith("http")) uri else uri.toCoverUrl(CoverSize.Small)
-    val request = ImageRequest.Builder(context).data(data).size(COVER_PX).allowHardware(false).build()
+    val data = uri.toCoverUrl(CoverSize.Medium) ?: return null to null
+    val request = ImageRequest.Builder(context)
+        .data(data)
+        .size(COVER_PX)
+        .allowHardware(false)
+        .apply { if (track.isRadio) browserUserAgent() }
+        .build()
     val cover = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap() ?: return null to null
     val glow = runCatching {
         val tiny = cover.scale(GLOW_TINY, GLOW_TINY)
@@ -485,6 +502,12 @@ class WidgetActionReceiver : BroadcastReceiver() {
 }
 
 /** "1:22" of a position. Pure. */
+/** Formatted artist/now-playing label for widgets, falling back to live label only when radio artists are blank. */
+internal fun widgetArtistLabel(track: TrackDetailsDto, liveFallback: String): String {
+    val joined = track.artists.joinToString { it.name.orEmpty() }
+    return if (joined.isBlank() && track.isRadio) liveFallback else joined
+}
+
 internal fun widgetClock(ms: Long): String {
     val seconds = (ms / 1000).coerceAtLeast(0)
     return "%d:%02d".format(seconds / 60, seconds % 60)

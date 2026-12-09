@@ -5,6 +5,10 @@ import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
 import androidx.glance.testing.unit.hasContentDescription
 import androidx.glance.testing.unit.hasText
 import androidx.test.core.app.ApplicationProvider
+import com.korenskoy.yandexmusic.data.dto.ArtistDto
+import com.korenskoy.yandexmusic.data.dto.TrackDetailsDto
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
 import androidx.compose.ui.unit.dp
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -92,5 +96,37 @@ class NowPlayingWidgetTest {
         provideComposable { PlayerWidgetContent(playing.copy(isRadio = true, progress = null, source = "РАДИО", artist = "В эфире")) }
         onNode(hasText("РАДИО")).assertExists()
         onNode(hasText("1:22")).assertDoesNotExist()
+    }
+
+    @Test
+    fun compactRadioPlayerShowsStationAndLiveTrack() = runGlanceAppWidgetUnitTest {
+        setContext(context)
+        setAppWidgetSize(androidx.compose.ui.unit.DpSize(250.dp, 160.dp))
+        provideComposable {
+            PlayerWidgetContent(
+                playing.copy(
+                    title = "Европа Плюс",
+                    artist = "Daft Punk — Get Lucky",
+                    isRadio = true,
+                    progress = null,
+                    source = "РАДИО"
+                )
+            )
+        }
+        onNode(hasText("Европа Плюс")).assertExists()
+        onNode(hasText("Daft Punk — Get Lucky")).assertExists()
+    }
+
+    @Test
+    fun widgetArtistLabelPrefersRadioArtistsAndFallsBackWhenBlank() {
+        val withTrack = TrackDetailsDto(
+            id = JsonPrimitive("radio_europa-plus"),
+            title = "Европа Плюс",
+            artists = listOf(ArtistDto(name = "Daft Punk — Get Lucky")),
+            isRadio = true
+        )
+        assertEquals("Daft Punk — Get Lucky", widgetArtistLabel(withTrack, "Прямой эфир"))
+        assertEquals("Прямой эфир", widgetArtistLabel(withTrack.copy(artists = emptyList()), "Прямой эфир"))
+        assertEquals("key1|https://a", WidgetArtCache.keyFor("key1", "https://a"))
     }
 }

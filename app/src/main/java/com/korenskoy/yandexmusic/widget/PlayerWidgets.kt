@@ -74,7 +74,7 @@ fun PlayerWidgetContent(now: WidgetNow) {
         val spec = playerSpec(w, h, fs, now.canReact, now.isRadio)
         Column(GlanceModifier.fillMaxSize().padding(spec.pad.dp)) {
             Row(
-                modifier = GlanceModifier.fillMaxWidth().defaultWeight().clickable(WidgetActions.openPlayer(context)),
+                modifier = GlanceModifier.fillMaxWidth().defaultWeight().clickable(WidgetActions.open(context, MainTab.CAR.route)),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (spec.showCover) {
@@ -236,7 +236,7 @@ private fun WaveInvite(context: Context, spec: WaveInviteSpec, theme: WidgetThem
     val iconDp = (spec.knob * 0.42f).roundToInt().dp
     if (!spec.showChips) {
         Row(
-            GlanceModifier.fillMaxSize().padding(spec.pad.dp).clickable(WidgetActions.startWave(context)),
+            GlanceModifier.fillMaxSize().padding(spec.pad.dp).clickable(WidgetActions.open(context, MainTab.CAR.route)),
             verticalAlignment = Alignment.CenterVertically
         ) {
             WidgetRound(
@@ -258,7 +258,7 @@ private fun WaveInvite(context: Context, spec: WaveInviteSpec, theme: WidgetThem
         return
     }
     Column(
-        GlanceModifier.fillMaxSize().padding(spec.pad.dp).clickable(WidgetActions.startWave(context)),
+        GlanceModifier.fillMaxSize().padding(spec.pad.dp).clickable(WidgetActions.open(context, MainTab.CAR.route)),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

@@ -50,7 +50,8 @@ class NowPlayingWidgetUpdater @Inject constructor(
                 if (track.isRadio) track.idString.removePrefix("radio_") in favStations
                 else track.idString in likedIds
             )
-            Triple(track?.idString, playing, liked)
+            val metaKey = track?.let { "${it.idString}|${it.title.orEmpty()}|${it.artists.joinToString { a -> a.name.orEmpty() }}|${it.coverUri.orEmpty()}" }
+            Triple(metaKey, playing, liked)
         }
         val themeState = combine(
             settingsRepository.themeMode,
@@ -64,6 +65,7 @@ class NowPlayingWidgetUpdater @Inject constructor(
             .distinctUntilChanged()
             .debounce(300)
             .onEach {
+                playbackController.currentTrack.value?.let { runCatching { ensureWidgetArtCached(context, it) } }
                 WidgetClock.advance()
                 updateAll()
             }

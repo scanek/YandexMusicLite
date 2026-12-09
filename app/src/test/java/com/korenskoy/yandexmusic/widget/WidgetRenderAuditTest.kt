@@ -190,6 +190,18 @@ class WidgetRenderAuditTest {
             } else if ((titleLeaf.right - titleLeaf.left) < minTitlePx) {
                 failures.add("$tag: title width ${titleLeaf.right - titleLeaf.left}px < min $minTitlePx px")
             }
+            if (profile.kind == "player" && now.hasTrack && profile.h >= 145) {
+                val expectedArtist = now.artist.orEmpty()
+                val artistLeaf = leaves.firstOrNull {
+                    val tv = it.view as? TextView ?: return@firstOrNull false
+                    expectedArtist.isNotEmpty() && tv.text.toString().startsWith(expectedArtist.take(4))
+                }
+                if (artistLeaf == null) {
+                    failures.add("$tag: expected artist TextView [$expectedArtist] missing")
+                } else if ((artistLeaf.right - artistLeaf.left) < minTitlePx) {
+                    failures.add("$tag: artist width ${artistLeaf.right - artistLeaf.left}px < min $minTitlePx px")
+                }
+            }
         }
 
         if (profile.kind == "cover" && now.cover != null) {
@@ -381,6 +393,7 @@ class WidgetRenderAuditTest {
             // Ensure compact 4x2 Issue #44 resize profiles are always verified alongside the 24 grids
             result.add(Profile("player", 320, 88))
             result.add(Profile("player", 320, 110))
+            result.add(Profile("player", 250, 160))
             return result.toList()
         }
         return fallbackWidgetProfiles()
@@ -421,6 +434,7 @@ class WidgetRenderAuditTest {
         }
         out.add(Profile("player", 320, 88))
         out.add(Profile("player", 320, 110))
+        out.add(Profile("player", 250, 160))
         return out.toList()
     }
 

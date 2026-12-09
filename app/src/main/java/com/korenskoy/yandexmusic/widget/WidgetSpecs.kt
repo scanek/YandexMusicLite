@@ -237,8 +237,13 @@ internal fun playerSpec(w: Float, h: Float, fontScale: Float, canReact: Boolean,
     val showSource = baseText + srcH <= top
     val usedWithSource = baseText + if (showSource) srcH else 0f
     val titleLines = if (usedWithSource + titleOne <= top) 2 else 1
-    val showCover = w >= 220f && top >= 32f
-    val cover = if (showCover) minOf(top, 0.52f * innerW, 232f).coerceAtLeast(32f) else 0f
+    val coverGap = 14f
+    val heartReserve = if (buttons.headerLike) 46f else 0f
+    val minTextW = if (innerW >= 260f) 96f else 80f
+    val maxCoverForText = innerW - heartReserve - coverGap - minTextW
+    val showCover = w >= 220f && top >= 32f && (!buttons.headerLike || maxCoverForText >= 36f)
+    val maxCap = if (buttons.headerLike) maxCoverForText.coerceAtLeast(32f) else 232f
+    val cover = if (showCover) minOf(top, 0.52f * innerW, maxCap, 232f).coerceAtLeast(32f) else 0f
     val coverRadius = when {
         cover >= 140f -> 18f
         cover >= 80f -> 14f
@@ -416,15 +421,15 @@ private fun wideCoverSpec(w: Float, h: Float, fontScale: Float): CoverSpec {
         chosenRaw
     }
 
-    val titleSp = if (h >= 165f) 16f else 14f
+    val titleSp = if (h >= 165f) 16f else if (h >= 140f) 14f else 13f
     val artistSp = if (h >= 165f) 13f else 11f
-    val blockGap = if (h >= 165f) 12f else 6f
+    val blockGap = if (h >= 165f) 12f else if (h >= 140f) 6f else 4f
     val titleOne = widgetLineDp(titleSp, fontScale)
     val artistH = widgetLineDp(artistSp, fontScale)
 
     val oneLineNeed = titleOne + artistH + blockGap + chosen.knob
     val twoLineNeed = titleOne * 2f + artistH + blockGap + chosen.knob
-    val showText = rightW >= 88f && w >= 130f && h >= 140f && oneLineNeed <= maxArtH
+    val showText = rightW >= 88f && w >= 130f && h >= 96f && oneLineNeed <= maxArtH
     val titleLines = if (showText && twoLineNeed <= maxArtH) 2 else 1
     val artCorner = (28f - pad).coerceIn(14f, 18f)
     val noteSize = (artSide * 0.42f).coerceIn(24f, 64f)
