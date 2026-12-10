@@ -58,8 +58,8 @@ android {
         applicationId = "ru.scanek.yandexmusiclite"
         minSdk = 25
         targetSdk = 36
-        versionCode = 76
-        versionName = "1.19.6"
+        versionCode = 77
+        versionName = "1.19.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

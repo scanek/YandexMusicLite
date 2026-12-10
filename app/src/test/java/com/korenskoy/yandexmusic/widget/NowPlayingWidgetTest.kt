@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.ViewFlipper
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.glance.LocalSize
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
@@ -121,12 +122,16 @@ class NowPlayingWidgetTest {
                     artist = "Daft Punk — Get Lucky",
                     isRadio = true,
                     progress = null,
-                    source = "РАДИО"
+                    source = "РАДИО",
+                    liveTitle = "Get Lucky",
+                    liveArtist = "Daft Punk"
                 )
             )
         }
-        onNode(hasText("Европа Плюс")).assertExists()
-        onNode(hasText("Daft Punk — Get Lucky")).assertExists()
+        // The station's name above its song, the song and its artist below: the one line is split, never ticked
+        onNode(hasText("ЕВРОПА ПЛЮС")).assertExists()
+        onNode(hasText("Get Lucky")).assertExists()
+        onNode(hasText("Daft Punk")).assertExists()
     }
 
     @Test
@@ -157,19 +162,48 @@ class NowPlayingWidgetTest {
 
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
     @Test
-    fun longRadioArtistRendersAutoStartingViewFlipperTicker() {
+    fun aLongArtistOfATrackStillTicks() {
+        val dpSize = DpSize(320.dp, 160.dp)
+        val track = playing.copy(
+            title = "\u041f\u0435\u0441\u043d\u044f",
+            artist = "Daft Punk, Pharrell Williams, Nile Rodgers \u2014 Get Lucky (Radio Edit)",
+            isRadio = false,
+            progress = 0.42f,
+            source = "\u041c\u041e\u042f \u0412\u041e\u041b\u041d\u0410"
+        )
+        val flippers = flippersOf({ PlayerWidgetContent(track) }, dpSize)
+        assertEquals(1, flippers.size)
+        val flipper = flippers.single()
+        assertTrue(flipper.isAutoStart)
+        assertTrue(flipper.childCount >= 2)
+        val slideTexts = (0 until flipper.childCount).mapNotNull { (flipper.getChildAt(it) as? TextView)?.text?.toString() }
+        assertTrue(slideTexts.first().startsWith("Daft Punk"))
+        assertTrue(slideTexts.any { it.contains("Get Lucky") })
+    }
+
+    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
+    @Test
+    fun liveRadioIsNeverTicked() {
+        // A live station's words change every few seconds: scrolling them reads as a torn line, so they are cut calmly
         val dpSize = DpSize(320.dp, 160.dp)
         val radio = playing.copy(
             title = "\u0415\u0432\u0440\u043e\u043f\u0430 \u041f\u043b\u044e\u0441",
             artist = "Daft Punk, Pharrell Williams, Nile Rodgers \u2014 Get Lucky (Radio Edit)",
             isRadio = true,
             progress = null,
-            source = "\u0420\u0410\u0414\u0418\u041e"
+            source = "\u0420\u0410\u0414\u0418\u041e",
+            liveTitle = "Get Lucky",
+            liveArtist = "Daft Punk, Pharrell Williams, Nile Rodgers"
         )
+        assertEquals(0, flippersOf({ PlayerWidgetContent(radio) }, dpSize).size)
+    }
+
+    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
+    private fun flippersOf(content: @Composable () -> Unit, dpSize: DpSize): List<ViewFlipper> {
         val composed = runBlocking {
             GlanceRemoteViews().compose(context, dpSize) {
                 CompositionLocalProvider(LocalSize provides dpSize) {
-                    PlayerWidgetContent(radio)
+                    content()
                 }
             }
         }
@@ -183,12 +217,6 @@ class NowPlayingWidgetTest {
             }
         }
         walk(host)
-        assertEquals(1, flippers.size)
-        val flipper = flippers.single()
-        assertTrue(flipper.isAutoStart)
-        assertTrue(flipper.childCount >= 2)
-        val slideTexts = (0 until flipper.childCount).mapNotNull { (flipper.getChildAt(it) as? TextView)?.text?.toString() }
-        assertTrue(slideTexts.first().startsWith("Daft Punk"))
-        assertTrue(slideTexts.any { it.contains("Get Lucky") })
+        return flippers
     }
 }

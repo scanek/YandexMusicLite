@@ -210,9 +210,11 @@ class WidgetRenderAuditTest {
 
         if (expectTitle) {
             val minTitlePx = (48f * density).roundToInt()
-            // A live station's song takes the big line, the station's own name goes to the caps above it
+            // Only the 4×2 player gives the big line to a live station's song; the line and cover widgets keep the
+            // station's own name there and put the live words on its second line
+            val liveSongInTitle = profile.kind == "player" && now.isRadio && now.liveTitle != null
             val expectedText = when {
-                now.hasTrack && now.isRadio && now.liveTitle != null -> now.liveTitle
+                liveSongInTitle -> now.liveTitle
                 now.hasTrack -> now.title
                 else -> "Моя волна"
             }
@@ -222,7 +224,8 @@ class WidgetRenderAuditTest {
             }
             if (titleLeaf == null) {
                 failures.add("$tag: expected title TextView [$expectedText] missing")
-            } else if ((titleLeaf.right - titleLeaf.left) < minTitlePx) {
+            } else if ((titleLeaf.right - titleLeaf.left) < minTitlePx && (expectedText?.length ?: 0) >= 16) {
+                // A short word is not evidence of a bad layout; a long title has to use the width it was given
                 failures.add("$tag: title width ${titleLeaf.right - titleLeaf.left}px < min $minTitlePx px")
             }
             if (profile.kind == "player" && now.hasTrack && profile.h >= 145) {
@@ -279,6 +282,9 @@ class WidgetRenderAuditTest {
         failures: MutableList<String>
     ) {
         if (!now.hasTrack) return
+        // Live radio's words are split differently by every widget and are checked by the radio-now audit; the
+        // cover's harmony numbers assume a track's two-line title and would read the shorter words as dead space
+        if (now.isRadio && now.liveTitle != null) return
         val tag = "${profile.kind}_${profile.w}x${profile.h}_$stateName"
         val playLeaf = leaves.firstOrNull { it.view.contentDescription?.toString() == "Воспроизведение или пауза" }
         val artLeaf = if (now.cover != null) {
