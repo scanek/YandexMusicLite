@@ -57,6 +57,109 @@ internal data class WaveInviteSpec(
     val hintLines: Int
 )
 
+/**
+ * «Радио-эфир» 4×2: the station on top (its logo and name), what is on the air below it, the controls at the foot.
+ * A short card cannot stack three rows: the same words fold into one row, and [vertical] says which the widget is.
+ */
+internal data class RadioNowSpec(
+    val vertical: Boolean,
+    val pad: Float,
+    val logo: Float,
+    val logoCorner: Float,
+    val blockGap: Float,
+    val capsSp: Float,
+    val capsRow: Float,
+    val titleSp: Float,
+    val titleLines: Int,
+    val artistSp: Float,
+    val knob: Float,
+    val chip: Float,
+    val rowGap: Float,
+    val showLogo: Boolean,
+    val showCaps: Boolean,
+    val showLive: Boolean,
+    val showArtist: Boolean,
+    val showControls: Boolean,
+    val showHeart: Boolean
+)
+
+internal fun radioNowSpec(w: Float, h: Float, fontScale: Float, hasStation: Boolean, hasLive: Boolean): RadioNowSpec {
+    // A large 4×2 on a head unit gets larger words and a larger knob, not just more air around them
+    val large = h >= 264f && w >= 380f
+    val pad = when {
+        h >= 240f && w >= 380f -> 16f
+        h >= 190f -> 13f
+        h >= 150f -> 10f
+        else -> 8f
+    }
+    val innerW = (w - 2f * pad).coerceAtLeast(60f)
+    val innerH = (h - 2f * pad).coerceAtLeast(40f)
+    val knob = when {
+        large && innerW >= 320f -> 56f
+        innerH >= 180f && innerW >= 300f -> 52f
+        innerH >= 120f -> 44f
+        else -> 38f
+    }
+    val chip = (knob - 8f).coerceAtLeast(32f)
+    val capsSp = when {
+        large -> 13f
+        h >= 190f -> 12f
+        else -> 11f
+    }
+    val titleSp = when {
+        large -> 22f
+        w >= 360f && h >= 190f -> 17f
+        else -> 15f
+    }
+    val artistSp = if (large) 14f else 12f
+    val capsH = widgetLineDp(capsSp, fontScale)
+    val capsRow = maxOf(capsH, 32f)
+    val titleLine = widgetLineDp(titleSp, fontScale)
+    val artistLine = widgetLineDp(artistSp, fontScale)
+    val gap = when {
+        large -> 10f
+        h >= 190f -> 8f
+        else -> 6f
+    }
+
+    fun needed(lines: Int, withArtist: Boolean): Float =
+        capsRow + gap + titleLine * lines + (if (withArtist) 2f + artistLine else 0f) + gap + knob
+
+    // A short card: one row — the logo, the station and the song on its one line, the controls beside them
+    if (innerH < needed(lines = 1, withArtist = false)) {
+        val logo = (innerH * 0.62f).coerceIn(36f, 64f)
+        // The logo stays only while the words beside it keep a readable width
+        val logoFits = innerW >= logo + 10f + knob + chip + 68f
+        return RadioNowSpec(
+            vertical = false, pad = pad,
+            logo = logo, logoCorner = 12f, blockGap = gap,
+            capsSp = capsSp, capsRow = capsRow, titleSp = titleSp, titleLines = 1, artistSp = artistSp,
+            knob = knob, chip = chip, rowGap = 6f,
+            showLogo = logoFits, showCaps = innerW >= 150f,
+            showLive = hasLive, showArtist = false, showControls = true, showHeart = false
+        )
+    }
+
+    var titleLines = if (innerH >= needed(lines = 2, withArtist = false)) 2 else 1
+    var showArtist = innerH >= needed(lines = titleLines, withArtist = true)
+    // An artist line is worth more than a second line of the title when only one of the two fits
+    if (!showArtist && titleLines > 1 && innerH >= needed(lines = 1, withArtist = true)) {
+        titleLines = 1
+        showArtist = true
+    }
+    // The station's logo sits in the row of its own name: the row is at least as tall as the logo
+    val logo = if (large) 40f else 32f
+    val rowH = maxOf(capsRow, logo)
+    return RadioNowSpec(
+        vertical = true, pad = pad,
+        logo = logo, logoCorner = if (large) 12f else 10f, blockGap = gap,
+        capsSp = capsSp, capsRow = rowH, titleSp = titleSp, titleLines = titleLines, artistSp = artistSp,
+        knob = knob, chip = chip, rowGap = 8f,
+        showLogo = innerW >= logo + 150f && hasStation, showCaps = true,
+        showLive = hasLive, showArtist = showArtist, showControls = true, showHeart = innerW >= 320f
+    )
+}
+
 internal enum class CoverMode { EMPTY, SQUARE, TALL, WIDE }
 
 internal data class CoverSpec(

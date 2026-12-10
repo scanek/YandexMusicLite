@@ -105,9 +105,53 @@ data class WidgetNow(
     val source: String?,
     val cover: Bitmap?,
     val glow: Bitmap?,
-    val isLightTheme: Boolean = false
+    val isLightTheme: Boolean = false,
+    /** A live station's current song, split from the one line the radio sends; null for a track or no song. */
+    val liveTitle: String? = null,
+    val liveArtist: String? = null,
+    /** The station's frequency, when the radio says nothing about the song ("106.2 FM • HLS AAC"). */
+    val frequency: String? = null
 ) {
     val hasTrack: Boolean get() = title != null
+}
+
+/**
+ * A live station's words: the radio sends "Артист — Название" as one line, or a show's name when there is no song.
+ * When it has nothing to say it sends its own line, "106.2 FM • HLS AAC" — that is the frequency, not a song.
+ */
+internal data class RadioLive(val title: String?, val artist: String?, val frequency: String?)
+
+/** Splits the station's line into the song and its artist. Pure; unit-tested. */
+internal fun parseRadioLive(line: String?): RadioLive {
+    val text = line?.trim().orEmpty()
+    if (text.isEmpty()) return RadioLive(null, null, null)
+    if (text.contains(" • ")) {
+        val frequency = text.substringBefore(" • ").trim()
+        return RadioLive(title = null, artist = null, frequency = frequency.takeIf { it.isNotEmpty() })
+    }
+    val parts = text.split(" — ", limit = 2)
+    if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+        return RadioLive(title = parts[1].trim(), artist = parts[0].trim(), frequency = null)
+    }
+    return RadioLive(title = text, artist = null, frequency = null)
+}
+
+/** The live words of [track] for the widgets: empty for anything but a station. */
+internal fun widgetLive(track: TrackDetailsDto?): RadioLive =
+    if (track?.isRadio == true) parseRadioLive(track.artists.joinToString { it.name.orEmpty() }) else RadioLive(null, null, null)
+
+/**
+ * A line the widget does not scroll: cut at a word boundary to the width it will get and ended with an ellipsis.
+ * A live station's words change every few seconds — a ticker restarted on each change reads as a torn line.
+ * Pure; unit-tested.
+ */
+internal fun fitWords(text: String, maxChars: Int, lines: Int = 1): String {
+    val clean = text.trim()
+    val budget = maxChars.coerceAtLeast(8) * lines.coerceAtLeast(1)
+    if (clean.length <= budget) return clean
+    val cut = clean.take(budget - 1)
+    val at = cut.lastIndexOf(' ').takeIf { it > budget / 3 } ?: cut.length
+    return cut.take(at).trimEnd().trimEnd('—').trimEnd() + "…"
 }
 
 @EntryPoint
@@ -205,6 +249,7 @@ internal fun rememberWidgetNow(context: Context): WidgetNow {
     // Read at a tick, a change of track or of play: the widget is not redrawn every second
     val position = remember(tick, shown?.idString, isPlaying) { controller.progress.value }
     val duration = shown?.durationMs ?: 0L
+    val live = widgetLive(shown)
     return WidgetNow(
         title = shown?.title,
         artist = shown?.let { widgetArtistLabel(it, context.getString(R.string.mini_player_live)) },
@@ -223,7 +268,10 @@ internal fun rememberWidgetNow(context: Context): WidgetNow {
         },
         cover = art.first,
         glow = art.second,
-        isLightTheme = isLightTheme
+        isLightTheme = isLightTheme,
+        liveTitle = live.title,
+        liveArtist = live.artist,
+        frequency = live.frequency
     )
 }
 
@@ -508,10 +556,11 @@ internal fun WidgetText(
 
 /**
  * Estimates single-line character capacity for widget text inside [availWidthDp].
- * Uses proportional glyph width factors so overflow triggers ViewFlipper paging before clipping.
+ * Uses proportional glyph width factors so overflow triggers ViewFlipper paging before clipping. Cyrillic is wider
+ * than Latin in the same font: the factor is generous, so a page is never cut mid-word.
  */
 internal fun tickerCharsPerLine(availWidthDp: Float, fontSizeSp: Float, fontScale: Float, bold: Boolean): Int {
-    val glyphFactor = if (bold) 0.58f else 0.50f
+    val glyphFactor = if (bold) 0.62f else 0.55f
     val charDp = (fontSizeSp * fontScale * glyphFactor).coerceAtLeast(4f)
     return ((availWidthDp - 4f) / charDp).toInt().coerceAtLeast(8)
 }

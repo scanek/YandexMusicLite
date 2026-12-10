@@ -106,6 +106,7 @@ class NowPlayingWidgetUpdater @Inject constructor(
         runCatching { PlayerWidget().updateAll(context) }
         runCatching { CoverWidget().updateAll(context) }
         runCatching { RadioWidget().updateAll(context) }
+        runCatching { RadioNowWidget().updateAll(context) }
     }
 
     private companion object {

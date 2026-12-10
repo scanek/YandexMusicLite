@@ -6,7 +6,7 @@
     android:autoStart="true"
     android:clickable="false"
     android:duplicateParentState="false"
-    android:flipInterval="3000"
+    android:flipInterval="7000"
     android:focusable="false"
     android:inAnimation="@anim/widget_ticker_in"
     android:outAnimation="@anim/widget_ticker_out">

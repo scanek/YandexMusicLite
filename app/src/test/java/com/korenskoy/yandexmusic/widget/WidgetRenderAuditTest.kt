@@ -63,7 +63,7 @@ class WidgetRenderAuditTest {
         val glow = if (withCover) dummyBitmap(32, Color.rgb(68, 22, 34)) else null
         return WidgetNow(
             title = "Группа крови — очень длинное название",
-            artist = if (isRadio) "В эфире" else "Кино",
+            artist = if (isRadio) "Прямой эфир" else "Кино",
             isPlaying = true,
             isLiked = true,
             isRadio = isRadio,
@@ -75,6 +75,36 @@ class WidgetRenderAuditTest {
             cover = cover,
             glow = glow,
             isLightTheme = isLight
+        )
+    }
+
+    /** A live station: the station's own name, and its song split into the title and the artist the radio sends. */
+    private fun radioLiveNow(
+        isPlaying: Boolean = true,
+        isLight: Boolean = false,
+        withCover: Boolean = true,
+        station: String = "Европа Плюс",
+        liveTitle: String? = "Get Lucky",
+        liveArtist: String? = "Daft Punk"
+    ): WidgetNow {
+        val cover = if (withCover) dummyBitmap(64, Color.rgb(14, 58, 92)) else null
+        return WidgetNow(
+            title = station,
+            artist = "Прямой эфир",
+            isPlaying = isPlaying,
+            isLiked = true,
+            isRadio = true,
+            canReact = true,
+            progress = null,
+            positionMs = 0L,
+            durationMs = 0L,
+            source = "РАДИО",
+            cover = cover,
+            glow = null,
+            isLightTheme = isLight,
+            liveTitle = liveTitle,
+            liveArtist = liveArtist,
+            frequency = "106.2 FM"
         )
     }
 
@@ -180,7 +210,12 @@ class WidgetRenderAuditTest {
 
         if (expectTitle) {
             val minTitlePx = (48f * density).roundToInt()
-            val expectedText = if (now.hasTrack) now.title else "Моя волна"
+            // A live station's song takes the big line, the station's own name goes to the caps above it
+            val expectedText = when {
+                now.hasTrack && now.isRadio && now.liveTitle != null -> now.liveTitle
+                now.hasTrack -> now.title
+                else -> "Моя волна"
+            }
             val titleLeaf = leaves.firstOrNull {
                 val tv = it.view as? TextView ?: return@firstOrNull false
                 expectedText != null && tv.text.toString().startsWith(expectedText.take(6))
@@ -191,7 +226,11 @@ class WidgetRenderAuditTest {
                 failures.add("$tag: title width ${titleLeaf.right - titleLeaf.left}px < min $minTitlePx px")
             }
             if (profile.kind == "player" && now.hasTrack && profile.h >= 145) {
-                val expectedArtist = now.artist.orEmpty()
+                val expectedArtist = when {
+                    now.isRadio && now.liveTitle != null -> now.liveArtist ?: now.frequency ?: "Прямой эфир"
+                    now.isRadio -> now.frequency ?: now.artist.orEmpty()
+                    else -> now.artist.orEmpty()
+                }
                 val artistLeaf = leaves.firstOrNull {
                     val tv = it.view as? TextView ?: return@firstOrNull false
                     expectedArtist.isNotEmpty() && tv.text.toString().startsWith(expectedArtist.take(4))
@@ -476,10 +515,12 @@ class WidgetRenderAuditTest {
         val states = listOf(
             Triple("playing", playingNow(withCover = true, isRadio = false, isLight = false), true),
             Triple("radio", playingNow(withCover = true, isRadio = true, isLight = false), false),
+            Triple("radio_live", radioLiveNow(isLight = false), false),
             Triple("nothing", emptyNow(isLight = false), false),
             Triple("nocover", playingNow(withCover = false, isRadio = false, isLight = false), false),
             Triple("playing_light", playingNow(withCover = true, isRadio = false, isLight = true), true),
             Triple("radio_light", playingNow(withCover = true, isRadio = true, isLight = true), false),
+            Triple("radio_live_light", radioLiveNow(isLight = true), false),
             Triple("nothing_light", emptyNow(isLight = true), false),
             Triple("nocover_light", playingNow(withCover = false, isRadio = false, isLight = true), false)
         )
@@ -623,5 +664,122 @@ class WidgetRenderAuditTest {
             for ((stateName, state) in states) renderRadioAndAudit(p, stateName, state, failures)
         }
         assertTrue("Radio widget audit failures (${failures.size}):\n${failures.joinToString("\n")}", failures.isEmpty())
+    }
+
+    /** Renders «Радио-эфир» 4×2 in both its forms — the stack and the folded row — and checks the same invariants. */
+    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
+    private fun renderRadioNowAndAudit(
+        profile: Profile,
+        stateName: String,
+        radio: WidgetRadio,
+        failures: MutableList<String>
+    ) {
+        val tag = "radio_now_${profile.w}x${profile.h}_$stateName"
+        val dpSize = DpSize(profile.w.dp, profile.h.dp)
+        val density = context.resources.displayMetrics.density
+        val wPx = (profile.w * density).roundToInt()
+        val hPx = (profile.h * density).roundToInt()
+
+        val result = runBlocking {
+            GlanceRemoteViews().compose(context, dpSize) {
+                CompositionLocalProvider(LocalSize provides dpSize) {
+                    RadioNowWidgetContent(radio)
+                }
+            }
+        }
+
+        val uiContext = snapshotActivity ?: context
+        val host = FrameLayout(uiContext)
+        val applied = result.remoteViews.apply(uiContext, host)
+        host.addView(applied)
+        snapshotActivity?.setContentView(host, ViewGroup.LayoutParams(wPx, hPx))
+        host.measure(
+            MeasureSpec.makeMeasureSpec(wPx, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(hPx, MeasureSpec.EXACTLY)
+        )
+        host.layout(0, 0, wPx, hPx)
+
+        val leaves = mutableListOf<LeafBox>()
+        collectLeaves(host, host, 0, 0, leaves)
+        if (leaves.isEmpty()) {
+            failures.add("$tag: rendered zero visible leaves")
+            return
+        }
+
+        val tol = 1
+        for (leaf in leaves) {
+            if (leaf.left < -tol || leaf.top < -tol || leaf.right > wPx + tol || leaf.bottom > hPx + tol) {
+                val desc = leaf.view.contentDescription ?: (leaf.view as? TextView)?.text ?: leaf.view::class.java.simpleName
+                failures.add("$tag: leaf [$desc] clipped (${leaf.left},${leaf.top}..${leaf.right},${leaf.bottom}) outside 0..$wPx x 0..$hPx")
+            }
+        }
+
+        val radioButtons = setOf("Включить радио", "Воспроизведение или пауза", "Предыдущий", "Следующий", "Нравится")
+        val buttons = leaves.filter { it.view.contentDescription?.toString() in radioButtons }
+        for (i in buttons.indices) {
+            for (j in i + 1 until buttons.size) {
+                if (intersects(buttons[i], buttons[j])) {
+                    failures.add("$tag: buttons overlap [${buttons[i].view.contentDescription}] and [${buttons[j].view.contentDescription}]")
+                }
+            }
+        }
+
+        // The station or its song is the whole point: some words have to be readable
+        val hasWords = leaves.any { it.view is TextView && !it.view.text.isNullOrEmpty() }
+        if (!hasWords) failures.add("$tag: no station or song text at all")
+
+        val knob = leaves.firstOrNull {
+            it.view.contentDescription?.toString() == "Включить радио" || it.view.contentDescription?.toString() == "Воспроизведение или пауза"
+        }
+        if (knob == null) {
+            failures.add("$tag: play knob missing")
+        } else {
+            val sideDp = minOf(knob.right - knob.left, knob.bottom - knob.top) / density
+            if (sideDp < 32f) {
+                failures.add("$tag: play knob only ${"%.0f".format(Locale.US, sideDp)}dp to tap")
+            }
+        }
+    }
+
+    @Test
+    fun radioNowWidgetFitsWithoutClippingOrOverlap() {
+        fun radio(live: Boolean, light: Boolean = false, station: String? = "Европа Плюс") = WidgetRadio(
+            stationId = if (station == null) null else "europa-plus",
+            name = station,
+            subtitle = "Прямой эфир",
+            isPlaying = live,
+            isCurrentStation = live,
+            isFavourite = false,
+            previousId = "avtoradio",
+            nextId = "rusradio",
+            logo = if (station == null) null else dummyBitmap(48, Color.rgb(14, 58, 92)),
+            isLightTheme = light,
+            liveTitle = if (live) "Get Lucky" else null,
+            liveArtist = if (live) "Daft Punk" else null,
+            frequency = "106.2 FM"
+        )
+        val profiles = listOf(
+            Profile("radio_now", 540, 250),
+            Profile("radio_now", 472, 353),
+            Profile("radio_now", 400, 200),
+            Profile("radio_now", 320, 160),
+            Profile("radio_now", 250, 150),
+            // Shorter than a stack: the widget folds into one row
+            Profile("radio_now", 320, 110),
+            Profile("radio_now", 250, 96),
+            Profile("radio_now", 180, 96)
+        )
+        val states = listOf(
+            "station" to radio(live = false),
+            "live" to radio(live = true),
+            "live_light" to radio(live = true, light = true),
+            "empty" to radio(live = false, station = null)
+        )
+
+        val failures = mutableListOf<String>()
+        for (p in profiles) {
+            for ((stateName, state) in states) renderRadioNowAndAudit(p, stateName, state, failures)
+        }
+        assertTrue("Radio-now widget audit failures (${failures.size}):\n${failures.joinToString("\n")}", failures.isEmpty())
     }
 }

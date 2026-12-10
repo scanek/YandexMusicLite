@@ -200,4 +200,48 @@ class WidgetSpecTest {
         val narrow = lineSpec(180f, 60f, 1.0f, hasTrack = true, canReact = true)
         assertTrue("180x60 keeps the name and the knob", narrow.showText && narrow.textW >= 32f && narrow.knob >= 36f)
     }
+
+    /** «Радио-эфир» 4×2: the station's row, the song, the artist and the controls always fit the card. */
+    @Test
+    fun radioNowSpecFitsTheStationTheSongAndTheControls() {
+        for (fs in scales) {
+            for (w in 180..600 step 10) {
+                for (h in 96..440 step 10) {
+                    val sp = radioNowSpec(w.toFloat(), h.toFloat(), fs, hasStation = true, hasLive = true)
+                    val innerW = (w - 2f * sp.pad).coerceAtLeast(60f)
+                    val innerH = (h - 2f * sp.pad).coerceAtLeast(40f)
+                    val capsH = widgetLineDp(sp.capsSp, fs)
+                    val titleLine = widgetLineDp(sp.titleSp, fs)
+                    val artistLine = widgetLineDp(sp.artistSp, fs)
+                    assertTrue("radio-now $w x $h: the one-tap knob", sp.knob >= 38f)
+                    assertTrue("radio-now $w x $h: the chips", sp.chip >= 32f)
+                    if (sp.vertical) {
+                        val need = sp.capsRow + sp.blockGap + titleLine * sp.titleLines +
+                            (if (sp.showArtist) 2f + artistLine else 0f) + sp.blockGap + sp.knob
+                        assertTrue("radio-now $w x $h fs=$fs: the stack fits ($need <= $innerH)", need <= innerH + 0.5f)
+                        assertTrue("radio-now $w x $h: the station's row", sp.showCaps)
+                        assertTrue("radio-now $w x $h: the song keeps a line", sp.titleLines >= 1)
+                    } else {
+                        val logo = if (sp.showLogo) sp.logo else 0f
+                        val need = maxOf(logo, capsH + 2f + titleLine)
+                        assertTrue("radio-now compact $w x $h fs=$fs fits ($need <= $innerH)", need <= innerH + 0.5f)
+                        if (sp.showLogo) {
+                            assertTrue(
+                                "radio-now $w x $h: the words keep a readable width beside the logo",
+                                innerW >= logo + 10f + sp.knob + sp.chip + 68f
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // A 4×2 cell on a head unit stacks; the shortest resize folds into one row: both are supported
+        val tall = radioNowSpec(472f, 353f, 1f, hasStation = true, hasLive = true)
+        assertTrue("472x353 stacks the station over the song", tall.vertical && tall.titleLines >= 1)
+        val short = radioNowSpec(320f, 110f, 1f, hasStation = true, hasLive = true)
+        assertTrue("320x110 folds into one row", !short.vertical)
+        // No station at all: the same tap starts the radio, so the knob is never dropped
+        val empty = radioNowSpec(320f, 110f, 1f, hasStation = false, hasLive = false)
+        assertTrue("the knob stays without a station", empty.showControls && empty.knob >= 38f)
+    }
 }

@@ -87,7 +87,16 @@ fun LineWidget(now: WidgetNow) {
             Column(modifier = GlanceModifier.defaultWeight()) {
                 WidgetText(now.title.orEmpty(), 15.sp, theme.text, bold = true, scrollWidthDp = spec.textW)
                 if (spec.showArtist) {
-                    WidgetText(now.artist.orEmpty(), 12.sp, theme.textSoft, scrollWidthDp = spec.textW)
+                    // Live radio's words change every few seconds: a ticker on them reads torn, a calm cut does not
+                    if (now.isRadio) {
+                        val artist = fitWords(
+                            now.artist.orEmpty(),
+                            tickerCharsPerLine(spec.textW, 12f, fs, bold = false)
+                        )
+                        WidgetText(artist, 12.sp, theme.textSoft)
+                    } else {
+                        WidgetText(now.artist.orEmpty(), 12.sp, theme.textSoft, scrollWidthDp = spec.textW)
+                    }
                 }
                 if (spec.showProgress && now.progress != null) {
                     Spacer(GlanceModifier.height(6.dp))

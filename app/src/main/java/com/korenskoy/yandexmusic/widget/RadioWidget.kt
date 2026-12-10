@@ -93,7 +93,12 @@ data class WidgetRadio(
     val previousId: String?,
     val nextId: String?,
     val logo: Bitmap?,
-    val isLightTheme: Boolean = false
+    val isLightTheme: Boolean = false,
+    /** What is on the air right now, split from the one line the radio sends; null when it says nothing. */
+    val liveTitle: String? = null,
+    val liveArtist: String? = null,
+    /** The station's frequency (from its own line, "106.2 FM • HLS AAC"). */
+    val frequency: String? = null
 ) {
     val hasStation: Boolean get() = stationId != null && !name.isNullOrBlank()
 }
@@ -180,7 +185,7 @@ private fun RowScope.RadioEmptyContent(context: Context, spec: LineSpec, theme: 
 }
 
 @Composable
-private fun RadioLogo(radio: WidgetRadio, logoDp: Float, theme: WidgetTheme) {
+internal fun RadioLogo(radio: WidgetRadio, logoDp: Float, theme: WidgetTheme) {
     val bmp = rememberWidgetBitmap(radio.logo, logoDp, logoDp, 14f, cropToAspect = true)
     val base = GlanceModifier.size(logoDp.dp).background(ImageProvider(theme.coverChip14))
     val boxMod = if (Build.VERSION.SDK_INT >= 31) base.cornerRadius(14.dp) else base
@@ -318,6 +323,7 @@ internal fun rememberWidgetRadio(context: Context): WidgetRadio {
     }
     val playingThis = isPlaying && source == PlaylistSource.RADIO && track?.idString == stationId?.let { "radio_$it" }
     val currentThis = source == PlaylistSource.RADIO && track?.idString == stationId?.let { "radio_$it" }
+    val live = widgetLive(track)
     return WidgetRadio(
         stationId = stationId,
         name = station?.name,
@@ -328,7 +334,10 @@ internal fun rememberWidgetRadio(context: Context): WidgetRadio {
         previousId = stationId?.let { RadioRules.step(stations, favourites, it, -1)?.id },
         nextId = stationId?.let { RadioRules.step(stations, favourites, it, +1)?.id },
         logo = logo,
-        isLightTheme = isLightTheme
+        isLightTheme = isLightTheme,
+        liveTitle = live.title,
+        liveArtist = live.artist,
+        frequency = live.frequency ?: station?.frequency
     )
 }
 

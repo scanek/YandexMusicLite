@@ -178,6 +178,8 @@
     <string name="widget_cover_description">Обложка во весь виджет и кнопки</string>
     <string name="widget_radio_name">Радио</string>
     <string name="widget_radio_description">Станция в один тап: последняя, любимая или первая — с логотипом и пресетами</string>
+    <string name="widget_radio_now_name">Радио-эфир</string>
+    <string name="widget_radio_now_description">Станция и её эфир: логотип, название трека и исполнитель, без бегущей строки</string>
     <string name="widget_radio_title">Радио</string>
     <string name="widget_radio_hint">Станция в один тап</string>
     <string name="widget_radio_start">Включить радио</string>

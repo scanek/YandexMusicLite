@@ -90,11 +90,37 @@ fun PlayerWidgetContent(now: WidgetNow) {
                 }
                 Column(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
                     if (spec.showSource) {
-                        now.source?.let { WidgetText(it, spec.sourceSp.sp, theme.caps, bold = true) }
+                        // A live station's own name goes above its song; a track keeps its source's name
+                        val caps = if (now.isRadio && now.liveTitle != null) now.title?.uppercase() else now.source
+                        caps?.let { WidgetText(it, spec.sourceSp.sp, theme.caps, bold = true) }
                     }
-                    WidgetText(now.title.orEmpty(), spec.titleSp.sp, theme.text, bold = true, lines = spec.titleLines, scrollWidthDp = textAvailW)
-                    if (spec.showArtist) {
-                        WidgetText(now.artist.orEmpty(), spec.artistSp.sp, theme.textSoft, scrollWidthDp = textAvailW)
+                    if (now.isRadio) {
+                        // Live radio is not scrolled: its words change every few seconds and a ticker reads torn
+                        val title = now.liveTitle ?: now.title.orEmpty()
+                        val subtitle = if (now.liveTitle != null) {
+                            now.liveArtist ?: now.frequency ?: context.getString(R.string.mini_player_live)
+                        } else {
+                            now.frequency ?: context.getString(R.string.mini_player_live)
+                        }
+                        WidgetText(
+                            fitWords(title, tickerCharsPerLine(textAvailW, spec.titleSp, fs, bold = true), spec.titleLines),
+                            spec.titleSp.sp,
+                            theme.text,
+                            bold = true,
+                            lines = spec.titleLines
+                        )
+                        if (spec.showArtist && subtitle.isNotBlank()) {
+                            WidgetText(
+                                fitWords(subtitle, tickerCharsPerLine(textAvailW, spec.artistSp, fs, bold = false)),
+                                spec.artistSp.sp,
+                                theme.textSoft
+                            )
+                        }
+                    } else {
+                        WidgetText(now.title.orEmpty(), spec.titleSp.sp, theme.text, bold = true, lines = spec.titleLines, scrollWidthDp = textAvailW)
+                        if (spec.showArtist) {
+                            WidgetText(now.artist.orEmpty(), spec.artistSp.sp, theme.textSoft, scrollWidthDp = textAvailW)
+                        }
                     }
                 }
                 if (spec.headerLike) {
@@ -398,7 +424,18 @@ private fun CoverSquareContent(context: Context, now: WidgetNow, w: Float, h: Fl
             if (spec.showText) {
                 val textAvailW = (w - 2f * spec.pad).coerceAtLeast(48f)
                 WidgetText(now.title.orEmpty(), spec.titleSp.sp, overlayTheme.text, bold = true, scrollWidthDp = textAvailW)
-                WidgetText(now.artist.orEmpty(), spec.artistSp.sp, overlayTheme.textSoft, scrollWidthDp = textAvailW)
+                if (now.isRadio) {
+                    WidgetText(
+                        fitWords(
+                            now.artist.orEmpty(),
+                            tickerCharsPerLine(textAvailW, spec.artistSp, context.resources.configuration.fontScale, bold = false)
+                        ),
+                        spec.artistSp.sp,
+                        overlayTheme.textSoft
+                    )
+                } else {
+                    WidgetText(now.artist.orEmpty(), spec.artistSp.sp, overlayTheme.textSoft, scrollWidthDp = textAvailW)
+                }
                 Spacer(GlanceModifier.height(8.dp))
             }
             CoverControlsRow(
@@ -427,7 +464,18 @@ private fun CoverTallContent(context: Context, now: WidgetNow, w: Float, h: Floa
             val textAvailW = (w - 2f * spec.pad).coerceAtLeast(48f)
             Column(GlanceModifier.fillMaxWidth().clickable(openPlayer)) {
                 WidgetText(now.title.orEmpty(), spec.titleSp.sp, theme.text, bold = true, lines = spec.titleLines, scrollWidthDp = textAvailW)
-                WidgetText(now.artist.orEmpty(), spec.artistSp.sp, theme.textSoft, scrollWidthDp = textAvailW)
+                if (now.isRadio) {
+                    WidgetText(
+                        fitWords(
+                            now.artist.orEmpty(),
+                            tickerCharsPerLine(textAvailW, spec.artistSp, context.resources.configuration.fontScale, bold = false)
+                        ),
+                        spec.artistSp.sp,
+                        theme.textSoft
+                    )
+                } else {
+                    WidgetText(now.artist.orEmpty(), spec.artistSp.sp, theme.textSoft, scrollWidthDp = textAvailW)
+                }
             }
             Spacer(GlanceModifier.height(spec.blockGap.dp))
         }
@@ -460,7 +508,18 @@ private fun CoverWideContent(context: Context, now: WidgetNow, w: Float, h: Floa
                 val textAvailW = (w - 2f * spec.pad - spec.artSide - spec.artGap).coerceAtLeast(48f)
                 Column(GlanceModifier.fillMaxWidth().clickable(openPlayer)) {
                     WidgetText(now.title.orEmpty(), spec.titleSp.sp, theme.text, bold = true, lines = spec.titleLines, scrollWidthDp = textAvailW)
-                    WidgetText(now.artist.orEmpty(), spec.artistSp.sp, theme.textSoft, scrollWidthDp = textAvailW)
+                    if (now.isRadio) {
+                        WidgetText(
+                            fitWords(
+                                now.artist.orEmpty(),
+                                tickerCharsPerLine(textAvailW, spec.artistSp, context.resources.configuration.fontScale, bold = false)
+                            ),
+                            spec.artistSp.sp,
+                            theme.textSoft
+                        )
+                    } else {
+                        WidgetText(now.artist.orEmpty(), spec.artistSp.sp, theme.textSoft, scrollWidthDp = textAvailW)
+                    }
                 }
                 Spacer(GlanceModifier.height(spec.blockGap.dp))
             }
