@@ -53,6 +53,8 @@ class RadioNowWidgetTest {
         onNode(hasText("Get Lucky")).assertExists()
         onNode(hasText("Daft Punk")).assertExists()
         onNode(hasContentDescription("Воспроизведение или пауза")).assertExists()
+        // The presets sit around the knob: the previous station is a button of its own
+        onNode(hasContentDescription("Предыдущий")).assertExists()
         onNode(hasContentDescription("Следующий")).assertExists()
     }
 
@@ -65,6 +67,7 @@ class RadioNowWidgetTest {
         onNode(hasText("106.2 FM")).assertExists()
         // Nothing is playing from this widget yet: the knob starts it without opening the app
         onNode(hasContentDescription("Включить радио")).assertExists()
+        onNode(hasContentDescription("Предыдущий")).assertExists()
     }
 
     @Test
@@ -75,6 +78,21 @@ class RadioNowWidgetTest {
         onNode(hasText("ЕВРОПА ПЛЮС")).assertExists()
         onNode(hasText("Get Lucky")).assertExists()
         onNode(hasContentDescription("Воспроизведение или пауза")).assertExists()
+        onNode(hasContentDescription("Предыдущий")).assertExists()
+        onNode(hasContentDescription("Следующий")).assertExists()
+    }
+
+    @Test
+    fun atTheNarrowestResizeThePreviousPresetGivesWay() = runGlanceAppWidgetUnitTest {
+        setContext(context)
+        setAppWidgetSize(DpSize(250.dp, 96.dp))
+        provideComposable { RadioNowWidgetContent(station(live = true)) }
+        // The smallest cell keeps the words and the knob: the previous preset is the first to go
+        onNode(hasText("Get Lucky")).assertExists()
+        onNode(hasContentDescription("Включить радио")).assertDoesNotExist()
+        onNode(hasContentDescription("Воспроизведение или пауза")).assertExists()
+        onNode(hasContentDescription("Следующий")).assertExists()
+        onNode(hasContentDescription("Предыдущий")).assertDoesNotExist()
     }
 
     @Test

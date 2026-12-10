@@ -201,6 +201,27 @@ class WidgetSpecTest {
         assertTrue("180x60 keeps the name and the knob", narrow.showText && narrow.textW >= 32f && narrow.knob >= 36f)
     }
 
+    /** A live station in the 4×2 «Плеер»: its song and artist are long, and the widget cannot scroll them. */
+    @Test
+    fun radioInThePlayerGetsTwoLinesForItsWords() {
+        val small = playerSpec(320f, 160f, 1.0f, canReact = true, isRadio = true)
+        assertTrue("320x160 keeps the artist", small.showArtist)
+        assertEquals("320x160 gives the artist two lines", 2, small.artistLines)
+        assertTrue("320x160 keeps the song", small.titleLines >= 1)
+
+        val big = playerSpec(472f, 353f, 1.0f, canReact = true, isRadio = true)
+        assertEquals("472x353 gives the song two lines", 2, big.titleLines)
+        assertEquals("472x353 gives the artist two lines", 2, big.artistLines)
+        // The station's logo is a badge, not the main art: it must not eat the words on a large card
+        assertTrue("the radio logo is capped at 160dp", big.cover <= 160.1f)
+        val textW = 472f - 2f * big.pad - big.cover - 14f - (if (big.headerLike) 46f else 0f)
+        assertTrue("the radio words get the room: $textW", textW >= 180f)
+
+        // A track keeps its single artist line and the scrollable ticker
+        val track = playerSpec(320f, 160f, 1.0f, canReact = true, isRadio = false)
+        assertEquals("a track keeps one artist line", 1, track.artistLines)
+    }
+
     /** «Радио-эфир» 4×2: the station's row, the song, the artist and the controls always fit the card. */
     @Test
     fun radioNowSpecFitsTheStationTheSongAndTheControls() {
@@ -221,6 +242,9 @@ class WidgetSpecTest {
                         assertTrue("radio-now $w x $h fs=$fs: the stack fits ($need <= $innerH)", need <= innerH + 0.5f)
                         assertTrue("radio-now $w x $h: the station's row", sp.showCaps)
                         assertTrue("radio-now $w x $h: the song keeps a line", sp.titleLines >= 1)
+                        // The presets around the knob are never dropped in the stacked form
+                        assertTrue("radio-now $w x $h: previous and next fit", 2f * sp.chip + sp.knob + 12f <= innerW + 0.5f)
+                        assertTrue("radio-now $w x $h: the presets", sp.showPrev && sp.showNext)
                     } else {
                         val logo = if (sp.showLogo) sp.logo else 0f
                         val need = maxOf(logo, capsH + 2f + titleLine)
@@ -231,6 +255,15 @@ class WidgetSpecTest {
                                 innerW >= logo + 10f + sp.knob + sp.chip + 68f
                             )
                         }
+                        assertTrue("radio-now compact $w x $h: next is always there", sp.showNext)
+                        // The same room the widget leaves: logo, the presets around the knob, and the words
+                        val controls = sp.knob + 6f +
+                            (if (sp.showNext) sp.chip + 6f else 0f) +
+                            (if (sp.showPrev) sp.chip + 6f else 0f)
+                        assertTrue(
+                            "radio-now compact $w x $h: the words keep their width beside the presets",
+                            innerW >= logo + (if (sp.showLogo) 10f else 0f) + controls + 56f
+                        )
                     }
                 }
             }
@@ -243,5 +276,11 @@ class WidgetSpecTest {
         // No station at all: the same tap starts the radio, so the knob is never dropped
         val empty = radioNowSpec(320f, 110f, 1f, hasStation = false, hasLive = false)
         assertTrue("the knob stays without a station", empty.showControls && empty.knob >= 38f)
+        // The presets: both around the knob where there is room, the previous one gives way first
+        val compactWide = radioNowSpec(320f, 110f, 1f, hasStation = true, hasLive = true)
+        assertTrue("320x110 keeps both presets", compactWide.showPrev && compactWide.showNext)
+        val compactNarrow = radioNowSpec(250f, 96f, 1f, hasStation = true, hasLive = true)
+        assertTrue("250x96 drops the previous preset, never the next", !compactNarrow.showPrev && compactNarrow.showNext)
+        assertTrue("the stacked card always keeps both presets", tall.showPrev && tall.showNext)
     }
 }

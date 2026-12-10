@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -429,34 +428,43 @@ class RadioWidgetActionReceiver : BroadcastReceiver() {
         }
         val finished = AtomicBoolean(false)
         val main = Handler(Looper.getMainLooper())
-        val answer = Runnable {
-            // The session did not answer in time: the app opens on the radio page instead of the press being lost
-            if (finished.compareAndSet(false, true)) {
-                runCatching { openRadio(context) }
-                MediaController.releaseFuture(future)
-                pending.finish()
-            }
+        val executor = ContextCompat.getMainExecutor(app)
+        // One way out of the press, whichever comes first: the session took the station, or it did not answer
+        fun done(openPage: Boolean) {
+            if (!finished.compareAndSet(false, true)) return
+            main.removeCallbacksAndMessages(null)
+            if (openPage) runCatching { openRadio(context) }
+            MediaController.releaseFuture(future)
+            pending.finish()
         }
-        main.postDelayed(answer, ANSWER_MS)
+        // The session has this long to answer the command: then the radio page opens instead of a dead press
+        val noAnswer = Runnable { done(openPage = true) }
+        main.postDelayed(noAnswer, ANSWER_MS)
         future.addListener({
-            if (finished.compareAndSet(false, true)) {
-                main.removeCallbacks(answer)
-                runCatching {
-                    val controller = future.get()
-                    val command = if (stationId.isNullOrBlank()) {
-                        StationPlaybackCommands.PLAY_STATION
-                    } else {
-                        StationPlaybackCommands.playStation(stationId)
-                    }
-                    controller.sendCustomCommand(command, Bundle.EMPTY)
-                }.onFailure {
-                    Log.w(TAG, "The radio press did not reach the session", it)
-                    runCatching { openRadio(context) }
-                }
-                MediaController.releaseFuture(future)
-                pending.finish()
+            val controller = runCatching { future.get() }.getOrNull()
+            if (controller == null) {
+                Log.w(TAG, "The session did not answer")
+                done(openPage = true)
+                return@addListener
             }
-        }, ContextCompat.getMainExecutor(app))
+            val sent = runCatching {
+                controller.sendCustomCommand(
+                    StationPlaybackCommands.PLAY_STATION,
+                    StationPlaybackCommands.stationArgs(stationId)
+                )
+            }.getOrNull()
+            if (sent == null) {
+                Log.w(TAG, "The radio press did not reach the session")
+                done(openPage = true)
+                return@addListener
+            }
+            sent.addListener({
+                main.removeCallbacks(noAnswer)
+                // The station resolves its stream inside the service: keep the session bound a little longer, so a
+                // cold service reaches the foreground before the last controller lets go of it
+                main.postDelayed({ done(openPage = false) }, GRACE_MS)
+            }, executor)
+        }, executor)
     }
 
     private fun openRadio(context: Context) {
@@ -474,6 +482,10 @@ class RadioWidgetActionReceiver : BroadcastReceiver() {
 
         /** Long enough for a cold start of the service, short enough for Android's broadcast budget. */
         private const val ANSWER_MS = 4_000L
+
+        /** How long the session is kept bound after it took the station, so a cold service reaches the foreground. */
+        private const val GRACE_MS = 2_500L
+
         private const val TAG = "RadioWidget"
     }
 }

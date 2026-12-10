@@ -38,6 +38,8 @@ internal data class PlayerSpec(
     val showBar: Boolean,
     val showTimes: Boolean,
     val titleLines: Int,
+    /** How many lines the artist gets: a live station's words are long and cannot be scrolled, so it can have two. */
+    val artistLines: Int,
     val titleSp: Float,
     val artistSp: Float,
     val sourceSp: Float,
@@ -80,6 +82,8 @@ internal data class RadioNowSpec(
     val showLive: Boolean,
     val showArtist: Boolean,
     val showControls: Boolean,
+    val showPrev: Boolean,
+    val showNext: Boolean,
     val showHeart: Boolean
 )
 
@@ -130,13 +134,16 @@ internal fun radioNowSpec(w: Float, h: Float, fontScale: Float, hasStation: Bool
         val logo = (innerH * 0.62f).coerceIn(36f, 64f)
         // The logo stays only while the words beside it keep a readable width
         val logoFits = innerW >= logo + 10f + knob + chip + 68f
+        // The previous preset joins only when the words keep their width: the one tap of the knob is never dropped
+        val prevFits = innerW >= (if (logoFits) logo + 10f else 0f) + knob + 2f * chip + 18f + 72f
         return RadioNowSpec(
             vertical = false, pad = pad,
             logo = logo, logoCorner = 12f, blockGap = gap,
             capsSp = capsSp, capsRow = capsRow, titleSp = titleSp, titleLines = 1, artistSp = artistSp,
             knob = knob, chip = chip, rowGap = 6f,
             showLogo = logoFits, showCaps = innerW >= 150f,
-            showLive = hasLive, showArtist = false, showControls = true, showHeart = false
+            showLive = hasLive, showArtist = false, showControls = true,
+            showPrev = prevFits, showNext = true, showHeart = false
         )
     }
 
@@ -156,7 +163,8 @@ internal fun radioNowSpec(w: Float, h: Float, fontScale: Float, hasStation: Bool
         capsSp = capsSp, capsRow = rowH, titleSp = titleSp, titleLines = titleLines, artistSp = artistSp,
         knob = knob, chip = chip, rowGap = 8f,
         showLogo = innerW >= logo + 150f && hasStation, showCaps = true,
-        showLive = hasLive, showArtist = showArtist, showControls = true, showHeart = innerW >= 320f
+        showLive = hasLive, showArtist = showArtist, showControls = true,
+        showPrev = true, showNext = true, showHeart = innerW >= 320f
     )
 }
 
@@ -303,6 +311,8 @@ internal fun playerSpec(w: Float, h: Float, fontScale: Float, canReact: Boolean,
     val artistSp = when {
         h >= 250f && w >= 380f -> 15f
         h >= 175f && w >= 280f -> 13f
+        // A live station's words are dense and long: a slightly smaller line keeps the whole name on the card
+        isRadio -> 11f
         h <= 115f -> 11f
         else -> 12f
     }
@@ -336,17 +346,40 @@ internal fun playerSpec(w: Float, h: Float, fontScale: Float, canReact: Boolean,
     }
 
     val showArtist = titleOne + artistH <= top
-    val baseText = titleOne + if (showArtist) artistH else 0f
-    val showSource = baseText + srcH <= top
-    val usedWithSource = baseText + if (showSource) srcH else 0f
-    val titleLines = if (usedWithSource + titleOne <= top) 2 else 1
+    var titleLines = 1
+    var artistLines = if (showArtist) 1 else 0
+
+    fun textHeight(titles: Int, artists: Int, withSource: Boolean): Float =
+        titleOne * titles + artistH * artists + (if (withSource) srcH else 0f)
+
+    var showSource = top >= textHeight(1, artistLines, withSource = true)
+    // A live station has no progress bar and no times: that height goes to its words instead. A song's title and an
+    // artist's name are long, and a widget cannot scroll them without tearing the line, so both may get two lines.
+    val bothTwo = isRadio && showArtist && top >= textHeight(2, 2, showSource)
+    val titleTwo = top >= textHeight(2, artistLines, showSource)
+    val artistTwo = isRadio && showArtist && top >= textHeight(1, 2, showSource)
+    when {
+        bothTwo -> {
+            titleLines = 2
+            artistLines = 2
+        }
+        // The artist of a live song is the longer of the two: it is worth more than a second title line
+        artistTwo -> artistLines = 2
+        titleTwo -> titleLines = 2
+    }
+    if (!showSource && showArtist && isRadio && titleLines == 2) {
+        // Without the source line the words may still fit one more line of the artist
+        if (top >= textHeight(titleLines, 2, withSource = false)) artistLines = 2
+    }
     val coverGap = 14f
     val heartReserve = if (buttons.headerLike) 46f else 0f
     val minTextW = if (innerW >= 260f) 96f else 80f
     val maxCoverForText = innerW - heartReserve - coverGap - minTextW
     val showCover = w >= 220f && top >= 32f && (!buttons.headerLike || maxCoverForText >= 36f)
-    val maxCap = if (buttons.headerLike) maxCoverForText.coerceAtLeast(32f) else 232f
-    val cover = if (showCover) minOf(top, 0.52f * innerW, maxCap, 232f).coerceAtLeast(32f) else 0f
+    // A station's logo is its badge, not its main art: on a large card it must not eat the words
+    val artCap = if (isRadio) minOf(160f, 0.40f * innerW) else 232f
+    val maxCap = if (buttons.headerLike) minOf(maxCoverForText.coerceAtLeast(32f), artCap) else artCap
+    val cover = if (showCover) minOf(top, 0.52f * innerW, maxCap).coerceAtLeast(32f) else 0f
     val coverRadius = when {
         cover >= 140f -> 18f
         cover >= 80f -> 14f
@@ -356,7 +389,7 @@ internal fun playerSpec(w: Float, h: Float, fontScale: Float, canReact: Boolean,
         pad = pad, sectionGap = sectionGap,
         knob = buttons.knob, chip = buttons.chip, react = buttons.react, rowGap = buttons.gap,
         showDislike = buttons.showDislike, showLike = buttons.showLike, headerLike = buttons.headerLike,
-        showBar = showBar, showTimes = showTimes, titleLines = titleLines,
+        showBar = showBar, showTimes = showTimes, titleLines = titleLines, artistLines = artistLines,
         titleSp = titleSp, artistSp = artistSp, sourceSp = sourceSp,
         showArtist = showArtist, showSource = showSource, showCover = showCover,
         cover = cover, coverRadius = coverRadius

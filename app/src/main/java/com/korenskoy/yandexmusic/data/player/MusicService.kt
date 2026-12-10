@@ -393,7 +393,7 @@ class MusicService : MediaLibraryService() {
             ): ListenableFuture<SessionResult> {
                 // The radio widget's station: it asks for one with the app closed, when there is no track at all
                 if (customCommand.customAction == StationPlaybackCommands.FOR_PLAY_STATION) {
-                    val stationId = args.getString(StationPlaybackCommands.EXTRA_STATION_ID).orEmpty()
+                    val stationId = StationPlaybackCommands.stationIdOf(args)
                     if (stationId.isBlank()) {
                         serviceScope.launch { playbackController.playLastRadio() }
                     } else {

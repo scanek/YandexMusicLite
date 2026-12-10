@@ -115,6 +115,10 @@ class WidgetRenderAuditTest {
         isLightTheme = isLight
     )
 
+    /** A live station with the long words a real song and its artists have: the card must show them whole. */
+    private fun radioLiveLongNow(isLight: Boolean = false): WidgetNow =
+        radioLiveNow(isLight = isLight, liveTitle = "Get Lucky (Radio Edit)", liveArtist = "Daft Punk, Pharrell Williams, Nile Rodgers")
+
     private fun collectLeaves(root: View, view: View, ox: Int, oy: Int, out: MutableList<LeafBox>) {
         if (view.visibility != View.VISIBLE) return
         val x = ox + view.left
@@ -243,6 +247,19 @@ class WidgetRenderAuditTest {
                 } else if (artistLeaf.right <= artistLeaf.left) {
                     failures.add("$tag: expected artist TextView [$expectedArtist] has zero width")
                 }
+            }
+        }
+
+        // A live station's song and its artists are long and cannot be scrolled: the 4×2 player has to show them whole
+        if (profile.kind == "player" && now.isRadio && now.liveTitle != null && profile.w >= 300 && profile.h >= 145) {
+            val texts = leaves.mapNotNull { (it.view as? TextView)?.text?.toString() }
+            val liveTitle = now.liveTitle.orEmpty()
+            val liveArtist = now.liveArtist.orEmpty()
+            if (liveTitle.isNotEmpty() && liveTitle !in texts) {
+                failures.add("$tag: live song [$liveTitle] is cut")
+            }
+            if (liveArtist.isNotEmpty() && liveArtist !in texts) {
+                failures.add("$tag: live artist [$liveArtist] is cut")
             }
         }
 
@@ -522,6 +539,7 @@ class WidgetRenderAuditTest {
             Triple("playing", playingNow(withCover = true, isRadio = false, isLight = false), true),
             Triple("radio", playingNow(withCover = true, isRadio = true, isLight = false), false),
             Triple("radio_live", radioLiveNow(isLight = false), false),
+            Triple("radio_live_long", radioLiveLongNow(), false),
             Triple("nothing", emptyNow(isLight = false), false),
             Triple("nocover", playingNow(withCover = false, isRadio = false, isLight = false), false),
             Triple("playing_light", playingNow(withCover = true, isRadio = false, isLight = true), true),
@@ -728,6 +746,15 @@ class WidgetRenderAuditTest {
                     failures.add("$tag: buttons overlap [${buttons[i].view.contentDescription}] and [${buttons[j].view.contentDescription}]")
                 }
             }
+        }
+
+        // The presets around the knob: «previous» joins when the card keeps the words readable; «next» never goes
+        val expectsPrev = profile.h >= 150 || profile.w >= 300
+        if (expectsPrev && buttons.none { it.view.contentDescription?.toString() == "Предыдущий" }) {
+            failures.add("$tag: previous station button missing")
+        }
+        if (buttons.none { it.view.contentDescription?.toString() == "Следующий" }) {
+            failures.add("$tag: next station button missing")
         }
 
         // The station or its song is the whole point: some words have to be readable

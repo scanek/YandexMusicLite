@@ -110,10 +110,12 @@ fun PlayerWidgetContent(now: WidgetNow) {
                             lines = spec.titleLines
                         )
                         if (spec.showArtist && subtitle.isNotBlank()) {
+                            val artistLines = spec.artistLines.coerceAtLeast(1)
                             WidgetText(
-                                fitWords(subtitle, tickerCharsPerLine(textAvailW, spec.artistSp, fs, bold = false)),
+                                fitWords(subtitle, tickerCharsPerLine(textAvailW, spec.artistSp, fs, bold = false), artistLines),
                                 spec.artistSp.sp,
-                                theme.textSoft
+                                theme.textSoft,
+                                lines = artistLines
                             )
                         }
                     } else {
