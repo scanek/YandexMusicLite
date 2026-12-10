@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.res.stringResource
 import com.korenskoy.yandexmusic.R
+import com.korenskoy.yandexmusic.domain.model.StartPage
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -58,7 +59,20 @@ enum class MainTab(@param:StringRes val title: Int, val icon: ImageVector, val r
     SEARCH(R.string.tab_search, Icons.Rounded.Search, "search"),
     LIBRARY(R.string.tab_music, Icons.Rounded.LibraryMusic, "library"),
     RADIO(R.string.tab_radio, Icons.Rounded.Radio, "radio"),
-    CAR(R.string.tab_car, Icons.Rounded.DirectionsCar, "car")
+    CAR(R.string.tab_car, Icons.Rounded.DirectionsCar, "car");
+
+    companion object {
+        /** The tab of [route] as it was remembered, if it is still one of ours. */
+        fun forRoute(route: String?): MainTab? = entries.firstOrNull { it.route == route }
+
+        /** «Открывать при запуске»: [StartPage.LAST] is the tab the app was closed on; a stale one opens «Мою волну». */
+        fun startOf(page: StartPage, lastRoute: String?): MainTab = when (page) {
+            StartPage.LAST -> forRoute(lastRoute) ?: HOME
+            StartPage.WAVE -> HOME
+            StartPage.RADIO -> RADIO
+            StartPage.CAR -> CAR
+        }
+    }
 }
 
 private val BarShape = RoundedCornerShape(32.dp)

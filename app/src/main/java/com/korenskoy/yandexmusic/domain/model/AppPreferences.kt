@@ -1,10 +1,13 @@
 package com.korenskoy.yandexmusic.domain.model
 
-/** What plays by itself when the app starts. */
-enum class StartMusic { OFF, CONTINUE, WAVE }
+/**
+ * What plays by itself when the app starts. [RADIO] is the station that played last, else a favourite, else the first.
+ * Entries are stored in DataStore by name, so their order is free — the settings UI follows it as the segments' order.
+ */
+enum class StartMusic { OFF, CONTINUE, WAVE, RADIO }
 
 /** Which page the app opens on. [LAST] is where it was closed, the car mode included. */
-enum class StartPage { LAST, WAVE, CAR }
+enum class StartPage { LAST, WAVE, RADIO, CAR }
 
 /** [AUTO] picks the light mode on weak devices, in battery saver and with animations off. */
 enum class AnimationMode { AUTO, FULL, MINIMUM }

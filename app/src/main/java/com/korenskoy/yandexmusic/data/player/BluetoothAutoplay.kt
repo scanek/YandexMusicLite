@@ -7,7 +7,6 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import com.korenskoy.yandexmusic.domain.model.StartMusic
 import com.korenskoy.yandexmusic.domain.repository.AuthRepository
 import com.korenskoy.yandexmusic.domain.repository.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -88,10 +87,16 @@ class BluetoothAutoplay @Inject constructor(
             }
             playback.awaitRestoredSession()
             val startMode = settings.startMusic.first()
-            if (startMode == StartMusic.WAVE && playback.currentSource.value != PlaylistSource.VIBE) {
-                playback.playMyVibe()
-            } else {
-                playback.play()
+            // «Моя волна» and «Радио» bring their own source; the rest goes on with what the session has
+            when (StartRules.onBluetooth(
+                mode = startMode,
+                waveActive = playback.currentSource.value == PlaylistSource.VIBE,
+                radioActive = playback.currentTrack.value?.isRadio == true
+            )) {
+                StartRules.Start.WAVE -> playback.playMyVibe()
+                StartRules.Start.RADIO -> playback.playLastRadio()
+                StartRules.Start.RESUME -> playback.play()
+                StartRules.Start.NOTHING -> Unit
             }
         }
     }

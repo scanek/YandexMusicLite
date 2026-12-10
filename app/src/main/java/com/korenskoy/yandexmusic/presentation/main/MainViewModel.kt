@@ -49,6 +49,7 @@ import com.korenskoy.yandexmusic.domain.model.StartPage
 import com.korenskoy.yandexmusic.domain.model.StartMusic
 import com.korenskoy.yandexmusic.domain.model.AnimationMode
 import com.korenskoy.yandexmusic.data.player.PlayRequests
+import com.korenskoy.yandexmusic.data.player.StartRules
 import com.korenskoy.yandexmusic.data.player.WaveKnob
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -581,11 +582,7 @@ class MainViewModel @Inject constructor(
 
     /** The tab the app opens on; null until the setting has been read, so no other tab flashes first. */
     val startTab: StateFlow<MainTab?> = combine(settingsRepository.startPage, settingsRepository.lastTab) { page, last ->
-        when (page) {
-            StartPage.WAVE -> MainTab.HOME
-            StartPage.CAR -> MainTab.CAR
-            StartPage.LAST -> MainTab.entries.firstOrNull { it.route == last } ?: MainTab.HOME
-        }
+        MainTab.startOf(page, last)
     }.take(1).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun rememberTab(tab: MainTab) {
@@ -612,14 +609,20 @@ class MainViewModel @Inject constructor(
             }
             if (mode == StartMusic.OFF) return@launch
             if (!toCar) playRequests.userStarted()
-            when (mode) {
-                StartMusic.CONTINUE -> playbackController.play()
-                StartMusic.WAVE -> if (playbackController.currentSource.value == PlaylistSource.VIBE && playbackController.currentTrack.value != null) {
-                    playbackController.play()
-                } else {
-                    playbackController.playMyVibe()
-                }
-                StartMusic.OFF -> Unit
+            val current = playbackController.currentTrack.value
+            val start = StartRules.start(
+                mode = mode,
+                waveActive = playbackController.currentSource.value == PlaylistSource.VIBE && current != null,
+                hasTrack = current != null,
+                trackIsRadio = current?.isRadio == true,
+                hasLastStation = mode == StartMusic.CONTINUE && playbackController.hasLastRadioStation()
+            )
+            when (start) {
+                StartRules.Start.RESUME -> playbackController.play()
+                StartRules.Start.WAVE -> playbackController.playMyVibe()
+                // From the cached catalog, so a slow or absent network neither hangs the UI nor drops the start
+                StartRules.Start.RADIO -> playbackController.playLastRadio()
+                StartRules.Start.NOTHING -> Unit
             }
         }
     }

@@ -733,6 +733,25 @@ class PlaybackController @Inject constructor(
         scope.launch { radioRepository.setLastStation(station.id) }
     }
 
+    /** Whether a station played before: «Продолжить» with nothing restored starts it instead of the wave. */
+    suspend fun hasLastRadioStation(): Boolean =
+        runCatching { radioRepository.lastStationId.first() }.getOrNull() != null
+
+    /**
+     * «Радио» at launch and for the car's Bluetooth: the station that played last, else the first favourite, else the
+     * first of the curated catalog ([RadioRules.start]). The catalog is the cached one, so nothing waits for the
+     * network: the stream URL is resolved by the usual path, and a failure of it is shown, not thrown.
+     */
+    suspend fun playLastRadio() {
+        if (blocked()) return
+        val stations = radioRepository.getBuiltinStations()
+        if (stations.isEmpty()) return
+        val lastId = runCatching { radioRepository.lastStationId.first() }.getOrNull()
+        val favourites = runCatching { radioRepository.favoriteStationIds.first() }.getOrNull().orEmpty()
+        val station = RadioRules.start(stations, favourites, lastId) ?: return
+        playRadioStation(station)
+    }
+
     fun togglePlayPause() {
         if (isPlaying.value) pause() else play()
     }

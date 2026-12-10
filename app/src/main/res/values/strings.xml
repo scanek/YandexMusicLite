@@ -450,7 +450,8 @@
     <string name="settings_start_music_off">Не включать</string>
     <string name="settings_start_music_continue">Продолжить</string>
     <string name="settings_start_music_wave">Моя волна</string>
-    <string name="settings_start_music_note">Играет сразу, без нажатия на «Пуск». Вместе с «Открывать: В авто» в разделе «Интерфейс» магнитола включает «Мою волну» сама.</string>
+    <string name="settings_start_music_radio">Радио</string>
+    <string name="settings_start_music_note">Играет сразу, без нажатия на «Пуск». «Радио» начинает с последней станции, любимой или первой. Вместе с «Открывать: В авто» в разделе «Интерфейс» магнитола включает музыку сама.</string>
     <string name="settings_bluetooth">Bluetooth машины</string>
     <string name="settings_bluetooth_hint">Включать музыку при подключении к машине, пока приложение запущено</string>
     <string name="settings_autostart">Запуск с устройством</string>
@@ -471,6 +472,8 @@
     <string name="settings_open_last">Последний раздел</string>
     <string name="settings_open_last_hint">Где закрыли, в том числе «В авто»</string>
     <string name="settings_open_wave">Моя волна</string>
+    <string name="settings_open_radio">Радио</string>
+    <string name="settings_open_radio_hint">Последняя, любимая или первая станция</string>
     <string name="settings_open_car">В авто</string>
     <string name="settings_open_car_hint">Сразу режим для магнитолы</string>
     <string name="settings_expand_player">Разворачивать плеер</string>

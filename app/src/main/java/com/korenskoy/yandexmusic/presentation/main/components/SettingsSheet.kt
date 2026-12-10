@@ -436,6 +436,7 @@ private fun interfaceSummary(state: SettingsUiState): String {
         when (state.startPage) {
             StartPage.LAST -> R.string.settings_open_last
             StartPage.WAVE -> R.string.settings_open_wave
+            StartPage.RADIO -> R.string.settings_open_radio
             StartPage.CAR -> R.string.settings_open_car
         }
     )
@@ -450,6 +451,34 @@ private fun String.unbroken(): String = replace(' ', ' ')
 
 @Composable
 private fun aboutSummary(): String = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME)
+
+// endregion
+
+// region «Музыка при запуске» and «Открывать»: labels in the enum's order, so the UI cannot drift from the setting
+
+internal val StartMusic.labelRes: Int
+    get() = when (this) {
+        StartMusic.OFF -> R.string.settings_start_music_off
+        StartMusic.CONTINUE -> R.string.settings_start_music_continue
+        StartMusic.WAVE -> R.string.settings_start_music_wave
+        StartMusic.RADIO -> R.string.settings_start_music_radio
+    }
+
+internal val StartPage.labelRes: Int
+    get() = when (this) {
+        StartPage.LAST -> R.string.settings_open_last
+        StartPage.WAVE -> R.string.settings_open_wave
+        StartPage.RADIO -> R.string.settings_open_radio
+        StartPage.CAR -> R.string.settings_open_car
+    }
+
+internal val StartPage.hintRes: Int?
+    get() = when (this) {
+        StartPage.LAST -> R.string.settings_open_last_hint
+        StartPage.WAVE -> null
+        StartPage.RADIO -> R.string.settings_open_radio_hint
+        StartPage.CAR -> R.string.settings_open_car_hint
+    }
 
 // endregion
 
@@ -587,12 +616,9 @@ private fun ColumnScope.PlaybackPage(state: SettingsUiState, actions: SettingsAc
     }
     SettingsGroup(stringResource(R.string.settings_g_start)) {
         SegmentedRow(Icons.Rounded.PowerSettingsNew, stringResource(R.string.settings_start_music)) {
+            // The order of the segments is the enum's: a new mode takes its place by being added to the enum
             HiFiSegmented(
-                options = listOf(
-                    stringResource(R.string.settings_start_music_off),
-                    stringResource(R.string.settings_start_music_continue),
-                    stringResource(R.string.settings_start_music_wave)
-                ),
+                options = StartMusic.entries.map { stringResource(it.labelRes) },
                 selectedIndex = state.startMusic.ordinal,
                 onSelect = { actions.onStartMusicChange(StartMusic.entries[it]) },
                 fontSize = 13.sp
@@ -711,11 +737,10 @@ private fun ColumnScope.InterfacePage(state: SettingsUiState, actions: SettingsA
         RadioListRow(
             icon = Icons.Rounded.Home,
             title = stringResource(R.string.settings_open_page),
-            options = listOf(
-                stringResource(R.string.settings_open_last) to stringResource(R.string.settings_open_last_hint),
-                stringResource(R.string.settings_open_wave) to null,
-                stringResource(R.string.settings_open_car) to stringResource(R.string.settings_open_car_hint)
-            ),
+            // The order of the list is the enum's: a new page takes its place by being added to the enum
+            options = StartPage.entries.map { page ->
+                stringResource(page.labelRes) to page.hintRes?.let { stringResource(it) }
+            },
             selectedIndex = state.startPage.ordinal,
             onSelect = { actions.onStartPageChange(StartPage.entries[it]) }
         )
