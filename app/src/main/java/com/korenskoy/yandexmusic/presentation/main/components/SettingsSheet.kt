@@ -432,14 +432,7 @@ private fun playbackSummary(state: SettingsUiState): String {
 
 @Composable
 private fun interfaceSummary(state: SettingsUiState): String {
-    val open = stringResource(
-        when (state.startPage) {
-            StartPage.LAST -> R.string.settings_open_last
-            StartPage.WAVE -> R.string.settings_open_wave
-            StartPage.RADIO -> R.string.settings_open_radio
-            StartPage.CAR -> R.string.settings_open_car
-        }
-    )
+    val open = stringResource(state.startPage.labelRes)
     val wheel = stringResource(if (state.steeringWheelOnLeft) R.string.settings_summary_wheel_left else R.string.settings_summary_wheel_right)
     val scale = if (state.uiScaleAuto) stringResource(R.string.settings_summary_scale_auto)
     else stringResource(R.string.settings_summary_scale_percent, (state.uiScaleManual * 100).roundToInt())

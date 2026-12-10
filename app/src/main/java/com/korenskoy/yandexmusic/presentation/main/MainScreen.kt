@@ -170,7 +170,7 @@ fun MainScreen(
     var isPlayerExpanded by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(tabSignal) {
         tabSignal?.second?.let { route ->
-            MainTab.entries.firstOrNull { it.route == route }?.let { tab ->
+            MainTab.forRoute(route)?.let { tab ->
                 chosenTab = tab
                 isPlayerExpanded = false
             }

@@ -615,7 +615,8 @@ class MainViewModel @Inject constructor(
                 waveActive = playbackController.currentSource.value == PlaylistSource.VIBE && current != null,
                 hasTrack = current != null,
                 trackIsRadio = current?.isRadio == true,
-                hasLastStation = mode == StartMusic.CONTINUE && playbackController.hasLastRadioStation()
+                // Only «Продолжить» with nothing restored falls back to the station, and only it has to ask
+                hasLastStation = current == null && mode == StartMusic.CONTINUE && playbackController.hasLastRadioStation()
             )
             when (start) {
                 StartRules.Start.RESUME -> playbackController.play()
