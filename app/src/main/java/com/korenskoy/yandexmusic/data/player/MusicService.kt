@@ -299,11 +299,13 @@ class MusicService : MediaLibraryService() {
                 controller: MediaSession.ControllerInfo
             ): MediaSession.ConnectionResult {
                 if (controller.isTrusted || controller.packageName == packageName || controller.packageName in CAR_HOSTS) {
-                    // Everything, plus the heart and "Не нравится" of the notification and the car
+                    // Everything, plus the heart and "Не нравится" of the notification and the car, and the radio
+                    // widget's station (it starts one with the app closed, so it cannot go through the queue)
                     val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                         .add(SessionButtons.LIKE)
                         .add(SessionButtons.LIKED)
                         .add(SessionButtons.DISLIKE)
+                        .add(StationPlaybackCommands.PLAY_STATION)
                         .build()
                     return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                         .setAvailableSessionCommands(commands)
@@ -389,6 +391,16 @@ class MusicService : MediaLibraryService() {
                 customCommand: SessionCommand,
                 args: Bundle
             ): ListenableFuture<SessionResult> {
+                // The radio widget's station: it asks for one with the app closed, when there is no track at all
+                if (customCommand.customAction == StationPlaybackCommands.FOR_PLAY_STATION) {
+                    val stationId = args.getString(StationPlaybackCommands.EXTRA_STATION_ID).orEmpty()
+                    if (stationId.isBlank()) {
+                        serviceScope.launch { playbackController.playLastRadio() }
+                    } else {
+                        playbackController.playRadioStationById(stationId)
+                    }
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
                 val track = playbackController.currentTrack.value
                     ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_INVALID_STATE))
                 val action = customCommand.customAction

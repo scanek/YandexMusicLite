@@ -140,6 +140,8 @@ class NowPlayingWidgetTest {
         assertEquals("Daft Punk — Get Lucky", widgetArtistLabel(withTrack, "Прямой эфир"))
         assertEquals("Прямой эфир", widgetArtistLabel(withTrack.copy(artists = emptyList()), "Прямой эфир"))
         assertEquals("key1|https://a", WidgetArtCache.keyFor("key1", "https://a"))
+        // The radio widget's logo shares the cache without colliding with a track's art
+        assertEquals("station:europa-plus|https://logo", WidgetArtCache.keyForStation("europa-plus", "https://logo"))
     }
 
     @Test

@@ -70,6 +70,7 @@ import com.korenskoy.yandexmusic.data.dto.TrackDetailsDto
 import com.korenskoy.yandexmusic.data.player.PlaybackController
 import com.korenskoy.yandexmusic.data.player.PlaylistSource
 import com.korenskoy.yandexmusic.data.player.TrackReactions
+import com.korenskoy.yandexmusic.data.repository.RadioRepository
 import com.korenskoy.yandexmusic.domain.model.AppThemeMode
 import com.korenskoy.yandexmusic.domain.model.ThemePolicy
 import com.korenskoy.yandexmusic.domain.model.ThemeScheduleType
@@ -85,6 +86,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.Calendar
+import java.util.LinkedHashMap
 import kotlin.math.roundToInt
 
 /** What every widget shows: the track, its cover and a soft glow made of it, the state of play. */
@@ -114,6 +116,7 @@ interface WidgetDependencies {
     fun playbackController(): PlaybackController
     fun reactions(): TrackReactions
     fun settingsRepository(): SettingsRepository
+    fun radioRepository(): RadioRepository
 }
 
 /** The widgets' clock: moved every half-minute while music plays (see [NowPlayingWidgetUpdater]), never faster. */
@@ -125,18 +128,26 @@ object WidgetClock {
     }
 }
 
-/** Keeps the latest decoded cover & glow in memory so new Glance sessions avoid flashing blank boxes. */
+/**
+ * Keeps the latest decoded pictures (covers and station logos) in memory so new Glance sessions avoid flashing blank
+ * boxes. A few entries, not one: the radio widget's logo must not push the playing track's cover out and back again.
+ */
 internal object WidgetArtCache {
-    @Volatile
-    private var entry: Pair<String, Pair<Bitmap?, Bitmap?>>? = null
+    private const val MAX_ENTRIES = 4
+    private val entries = object : LinkedHashMap<String, Pair<Bitmap?, Bitmap?>>(MAX_ENTRIES, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Bitmap?, Bitmap?>>?): Boolean =
+            size > MAX_ENTRIES
+    }
 
     fun keyFor(trackId: String, coverUri: String?): String = "$trackId|${coverUri.orEmpty()}"
 
-    fun get(key: String): Pair<Bitmap?, Bitmap?>? =
-        entry?.takeIf { it.first == key }?.second
+    /** A station's logo lives in the same cache: the radio widget shows it instead of a cover. */
+    fun keyForStation(stationId: String, logoUrl: String?): String = "station:$stationId|${logoUrl.orEmpty()}"
+
+    fun get(key: String): Pair<Bitmap?, Bitmap?>? = synchronized(entries) { entries[key] }
 
     fun put(key: String, art: Pair<Bitmap?, Bitmap?>) {
-        entry = key to art
+        synchronized(entries) { entries[key] = art }
     }
 }
 

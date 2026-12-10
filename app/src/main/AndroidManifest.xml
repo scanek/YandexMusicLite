@@ -185,6 +185,21 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/cover_widget_info" />
         </receiver>
+        <!-- «Радио»: the station in one tap, its presets and the live one (starts even with the app closed) -->
+        <receiver
+            android:name=".widget.RadioWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_radio_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/radio_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.RadioWidgetActionReceiver"
+            android:exported="false" />
         <!-- Like and dislike from a widget -->
         <receiver
             android:name=".widget.WidgetActionReceiver"

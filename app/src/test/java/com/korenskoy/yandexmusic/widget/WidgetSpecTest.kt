@@ -179,4 +179,25 @@ class WidgetSpecTest {
         assertEquals(CoverMode.WIDE, wide340.mode)
         assertTrue("340x170 uses side-by-side square art + text + 3 buttons", wide340.artSide >= 130f && wide340.showText && wide340.prev > 0f)
     }
+
+    /** The radio widget is the line of the current track with a station in it: the same geometry, checked here. */
+    @Test
+    fun radioWidgetKeepsTheStationNameAndItsControls() {
+        // The 4×1 grids launchers give the widget and their resizes
+        val sizes = listOf(250 to 64, 320 to 72, 360 to 90, 430 to 96, 472 to 157, 540 to 120)
+        for ((w, h) in sizes) {
+            for (fs in scales) {
+                val sp = lineSpec(w.toFloat(), h.toFloat(), fs, hasTrack = true, canReact = true)
+                assertTrue("radio $w x $h fs=$fs: the station's name", sp.showText && sp.textW >= 32f)
+                assertTrue("radio $w x $h fs=$fs: the one-tap knob", sp.knob >= 36f)
+                assertTrue("radio $w x $h fs=$fs: the next preset", sp.showNext)
+                if (w >= 320) assertTrue("radio $w x $h fs=$fs: the logo", sp.showCover && sp.cover >= 36f)
+            }
+        }
+        // A phone-wide 4×1: the station's heart (a preset of its own) is there too
+        assertTrue("430x72 shows the station's heart", lineSpec(430f, 72f, 1.0f, true, true).showHeart)
+        // The narrowest resize a launcher may give: the logo gives way to the name, the tap stays a whole button
+        val narrow = lineSpec(180f, 60f, 1.0f, hasTrack = true, canReact = true)
+        assertTrue("180x60 keeps the name and the knob", narrow.showText && narrow.textW >= 32f && narrow.knob >= 36f)
+    }
 }

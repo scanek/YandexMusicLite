@@ -733,6 +733,15 @@ class PlaybackController @Inject constructor(
         scope.launch { radioRepository.setLastStation(station.id) }
     }
 
+    /**
+     * A station asked for by its id from outside the app (the radio widget's preset, see [StationPlaybackCommands]):
+     * plays it when the catalog still knows it, from the cached list, so nothing waits for the network.
+     */
+    fun playRadioStationById(stationId: String) {
+        val station = radioRepository.getBuiltinStations().firstOrNull { it.id == stationId } ?: return
+        playRadioStation(station)
+    }
+
     /** Whether a station played before: «Продолжить» with nothing restored starts it instead of the wave. */
     suspend fun hasLastRadioStation(): Boolean =
         runCatching { radioRepository.lastStationId.first() }.getOrNull() != null

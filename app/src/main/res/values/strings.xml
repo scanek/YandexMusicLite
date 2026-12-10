@@ -176,6 +176,11 @@
     <string name="widget_player_description">Обложка, трек, прогресс, лайк и кнопки</string>
     <string name="widget_cover_name">Обложка</string>
     <string name="widget_cover_description">Обложка во весь виджет и кнопки</string>
+    <string name="widget_radio_name">Радио</string>
+    <string name="widget_radio_description">Станция в один тап: последняя, любимая или первая — с логотипом и пресетами</string>
+    <string name="widget_radio_title">Радио</string>
+    <string name="widget_radio_hint">Станция в один тап</string>
+    <string name="widget_radio_start">Включить радио</string>
     <string name="widget_wave_title">Моя волна</string>
     <string name="widget_wave_hint">Нажмите — и музыка начнётся сразу</string>
     <string name="widget_wave_start">Слушать Мою волну</string>

@@ -501,4 +501,127 @@ class WidgetRenderAuditTest {
         }
         assertTrue("Widget audit failures (${failures.size}):\n${failures.joinToString("\n")}", failures.isEmpty())
     }
+
+    /** Renders the radio widget's real RemoteViews and checks the same bounds, overlaps and tap targets. */
+    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
+    private fun renderRadioAndAudit(
+        profile: Profile,
+        stateName: String,
+        radio: WidgetRadio,
+        failures: MutableList<String>
+    ) {
+        val tag = "radio_${profile.w}x${profile.h}_$stateName"
+        val dpSize = DpSize(profile.w.dp, profile.h.dp)
+        val density = context.resources.displayMetrics.density
+        val wPx = (profile.w * density).roundToInt()
+        val hPx = (profile.h * density).roundToInt()
+
+        val result = runBlocking {
+            GlanceRemoteViews().compose(context, dpSize) {
+                CompositionLocalProvider(LocalSize provides dpSize) {
+                    RadioWidgetContent(radio)
+                }
+            }
+        }
+
+        val uiContext = snapshotActivity ?: context
+        val host = FrameLayout(uiContext)
+        val applied = result.remoteViews.apply(uiContext, host)
+        host.addView(applied)
+        snapshotActivity?.setContentView(host, ViewGroup.LayoutParams(wPx, hPx))
+        host.measure(
+            MeasureSpec.makeMeasureSpec(wPx, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(hPx, MeasureSpec.EXACTLY)
+        )
+        host.layout(0, 0, wPx, hPx)
+
+        val leaves = mutableListOf<LeafBox>()
+        collectLeaves(host, host, 0, 0, leaves)
+        if (leaves.isEmpty()) {
+            failures.add("$tag: rendered zero visible leaves")
+            return
+        }
+
+        val tol = 1
+        for (leaf in leaves) {
+            if (leaf.left < -tol || leaf.top < -tol || leaf.right > wPx + tol || leaf.bottom > hPx + tol) {
+                val desc = leaf.view.contentDescription ?: (leaf.view as? TextView)?.text ?: leaf.view::class.java.simpleName
+                failures.add("$tag: leaf [$desc] clipped (${leaf.left},${leaf.top}..${leaf.right},${leaf.bottom}) outside 0..$wPx x 0..$hPx")
+            }
+        }
+
+        val radioButtons = setOf("Включить радио", "Воспроизведение или пауза", "Предыдущий", "Следующий", "Нравится")
+        val buttons = leaves.filter { it.view.contentDescription?.toString() in radioButtons }
+        for (i in buttons.indices) {
+            for (j in i + 1 until buttons.size) {
+                if (intersects(buttons[i], buttons[j])) {
+                    failures.add("$tag: buttons overlap [${buttons[i].view.contentDescription}] and [${buttons[j].view.contentDescription}]")
+                }
+            }
+        }
+
+        // The station's name is what the widget is for: it must be there and readable, not a clipped strip
+        if (radio.hasStation && profile.w >= 250) {
+            val nameLeaf = leaves.firstOrNull {
+                val tv = it.view as? TextView ?: return@firstOrNull false
+                tv.text.toString().startsWith(radio.name.orEmpty().take(4))
+            }
+            if (nameLeaf == null) {
+                failures.add("$tag: station name TextView [${radio.name}] missing")
+            } else if ((nameLeaf.right - nameLeaf.left) < (48f * density).roundToInt()) {
+                failures.add("$tag: station name too narrow ${nameLeaf.right - nameLeaf.left}px")
+            }
+        }
+
+        // The knob is the one tap the widget exists for: it has to stay a comfortable target
+        val knob = leaves.firstOrNull {
+            it.view.contentDescription?.toString() == "Включить радио" || it.view.contentDescription?.toString() == "Воспроизведение или пауза"
+        }
+        if (knob == null) {
+            failures.add("$tag: play knob missing")
+        } else {
+            val sideDp = minOf(knob.right - knob.left, knob.bottom - knob.top) / density
+            if (sideDp < 32f) {
+                failures.add("$tag: play knob only ${"%.0f".format(Locale.US, sideDp)}dp to tap")
+            }
+        }
+    }
+
+    @Test
+    fun radioWidgetFitsWithoutClippingOrOverlap() {
+        fun radio(name: String?, playing: Boolean = false, favourite: Boolean = false, light: Boolean = false) = WidgetRadio(
+            stationId = "europa-plus",
+            name = name,
+            subtitle = if (playing) "Прямой эфир" else "106.2 FM",
+            isPlaying = playing,
+            isCurrentStation = playing,
+            isFavourite = favourite,
+            previousId = "avtoradio",
+            nextId = "rusradio",
+            logo = if (name == null) null else dummyBitmap(48, Color.rgb(14, 58, 92)),
+            isLightTheme = light
+        )
+        val profiles = listOf(
+            Profile("radio", 540, 120),
+            Profile("radio", 472, 157),
+            Profile("radio", 430, 96),
+            Profile("radio", 360, 90),
+            Profile("radio", 320, 72),
+            Profile("radio", 250, 64),
+            Profile("radio", 180, 60)
+        )
+        val states = listOf(
+            "station" to radio("Европа Плюс"),
+            "playing" to radio("Европа Плюс", playing = true),
+            "long_name" to radio("Радио 7 на семи холмах"),
+            "favourite_light" to radio("Европа Плюс", favourite = true, light = true),
+            "empty" to radio(null)
+        )
+
+        val failures = mutableListOf<String>()
+        for (p in profiles) {
+            for ((stateName, state) in states) renderRadioAndAudit(p, stateName, state, failures)
+        }
+        assertTrue("Radio widget audit failures (${failures.size}):\n${failures.joinToString("\n")}", failures.isEmpty())
+    }
 }
