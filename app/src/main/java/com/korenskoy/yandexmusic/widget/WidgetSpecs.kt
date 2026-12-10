@@ -367,8 +367,9 @@ internal fun playerSpec(w: Float, h: Float, fontScale: Float, canReact: Boolean,
         artistTwo -> artistLines = 2
         titleTwo -> titleLines = 2
     }
-    if (!showSource && showArtist && isRadio && titleLines == 2) {
-        // Without the source line the words may still fit one more line of the artist
+    // Without the source line the words may still fit one more line of the artist
+    val canAddArtistLine = !showSource && showArtist && isRadio
+    if (canAddArtistLine && titleLines == 2) {
         if (top >= textHeight(titleLines, 2, withSource = false)) artistLines = 2
     }
     // A live station keeps the header heart only on large cards: on smaller ones the words need that width
