@@ -208,10 +208,13 @@ class WidgetSpecTest {
         assertTrue("320x160 keeps the artist", small.showArtist)
         assertEquals("320x160 gives the artist two lines", 2, small.artistLines)
         assertTrue("320x160 keeps the song", small.titleLines >= 1)
+        // The header heart is a convenience: on a mid-size card its width goes to the words instead
+        assertFalse("320x160 gives the heart's width to the words", small.headerLike)
 
         val big = playerSpec(472f, 353f, 1.0f, canReact = true, isRadio = true)
         assertEquals("472x353 gives the song two lines", 2, big.titleLines)
         assertEquals("472x353 gives the artist two lines", 2, big.artistLines)
+        assertTrue("472x353 keeps the header heart", big.headerLike)
         // The station's logo is a badge, not the main art: it must not eat the words on a large card
         assertTrue("the radio logo is capped at 160dp", big.cover <= 160.1f)
         val textW = 472f - 2f * big.pad - big.cover - 14f - (if (big.headerLike) 46f else 0f)

@@ -302,6 +302,9 @@ class WidgetRenderAuditTest {
         // Live radio's words are split differently by every widget and are checked by the radio-now audit; the
         // cover's harmony numbers assume a track's two-line title and would read the shorter words as dead space
         if (now.isRadio && now.liveTitle != null) return
+        // A station's 4×2 player has no progress bar or times and keeps its logo small on purpose: the harmony
+        // numbers built around a track's art would read that layout as dead space
+        if (profile.kind == "player" && now.isRadio) return
         val tag = "${profile.kind}_${profile.w}x${profile.h}_$stateName"
         val playLeaf = leaves.firstOrNull { it.view.contentDescription?.toString() == "Воспроизведение или пауза" }
         val artLeaf = if (now.cover != null) {
@@ -354,12 +357,16 @@ class WidgetRenderAuditTest {
             if (profile.w >= 260 && profile.h >= 145 && artLeaf == null) {
                 failures.add("$tag: player missing cover artwork at ${profile.w}x${profile.h}")
             }
-            if (profile.h >= 220 && artLeaf != null) {
-                val artDp = (artLeaf.bottom - artLeaf.top) / density
+            val artDp = artLeaf?.let { (it.bottom - it.top) / density }
+            // A live station's cover is its logo badge, not the main art of a track: the words take the room instead
+            if (!now.isRadio && profile.h >= 220 && artDp != null) {
                 val minArtDp = minOf(profile.h * 0.50f, profile.w * 0.40f)
                 if (artDp < minArtDp) {
                     failures.add("$tag: large player cover too small ${"%.1f".format(Locale.US, artDp)}dp < ${"%.1f".format(Locale.US, minArtDp)}dp")
                 }
+            }
+            if (now.isRadio && artDp != null && (artDp < 32f || artDp > 168f)) {
+                failures.add("$tag: the radio logo badge is ${"%.1f".format(Locale.US, artDp)}dp")
             }
         }
 

@@ -371,14 +371,16 @@ internal fun playerSpec(w: Float, h: Float, fontScale: Float, canReact: Boolean,
         // Without the source line the words may still fit one more line of the artist
         if (top >= textHeight(titleLines, 2, withSource = false)) artistLines = 2
     }
+    // A live station keeps the header heart only on large cards: on smaller ones the words need that width
+    val useHeaderLike = buttons.headerLike && (!isRadio || (w >= 380f && h >= 250f))
     val coverGap = 14f
-    val heartReserve = if (buttons.headerLike) 46f else 0f
+    val heartReserve = if (useHeaderLike) 46f else 0f
     val minTextW = if (innerW >= 260f) 96f else 80f
     val maxCoverForText = innerW - heartReserve - coverGap - minTextW
-    val showCover = w >= 220f && top >= 32f && (!buttons.headerLike || maxCoverForText >= 36f)
-    // A station's logo is its badge, not its main art: on a large card it must not eat the words
-    val artCap = if (isRadio) minOf(160f, 0.40f * innerW) else 232f
-    val maxCap = if (buttons.headerLike) minOf(maxCoverForText.coerceAtLeast(32f), artCap) else artCap
+    val showCover = w >= 220f && top >= 32f && (!useHeaderLike || maxCoverForText >= 36f)
+    // A station's logo is its badge, not its main art: it must not eat the words a live song brings
+    val artCap = if (isRadio) minOf(160f, 0.40f * innerW, 0.78f * top) else 232f
+    val maxCap = if (useHeaderLike) minOf(maxCoverForText.coerceAtLeast(32f), artCap) else artCap
     val cover = if (showCover) minOf(top, 0.52f * innerW, maxCap).coerceAtLeast(32f) else 0f
     val coverRadius = when {
         cover >= 140f -> 18f
@@ -388,7 +390,7 @@ internal fun playerSpec(w: Float, h: Float, fontScale: Float, canReact: Boolean,
     return PlayerSpec(
         pad = pad, sectionGap = sectionGap,
         knob = buttons.knob, chip = buttons.chip, react = buttons.react, rowGap = buttons.gap,
-        showDislike = buttons.showDislike, showLike = buttons.showLike, headerLike = buttons.headerLike,
+        showDislike = buttons.showDislike, showLike = buttons.showLike, headerLike = useHeaderLike,
         showBar = showBar, showTimes = showTimes, titleLines = titleLines, artistLines = artistLines,
         titleSp = titleSp, artistSp = artistSp, sourceSp = sourceSp,
         showArtist = showArtist, showSource = showSource, showCover = showCover,
