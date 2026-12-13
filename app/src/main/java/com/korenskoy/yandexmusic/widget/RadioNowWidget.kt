@@ -18,6 +18,7 @@ import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
@@ -80,9 +81,11 @@ private fun RadioNowVertical(
 ) {
     Column(GlanceModifier.fillMaxSize().padding(spec.pad.dp)) {
         val artGap = if (spec.artSide >= 120f) 16f else 12f
+        val heartReserve = if (spec.showHeart) spec.heart + 8f else 0f
         val textW = (
             w - 2f * spec.pad -
-                (if (spec.artSide > 0f) spec.artSide + artGap else 0f)
+                (if (spec.artSide > 0f) spec.artSide + artGap else 0f) -
+                heartReserve
             ).coerceAtLeast(48f)
         Row(
             modifier = GlanceModifier.fillMaxWidth().defaultWeight()
@@ -94,9 +97,34 @@ private fun RadioNowVertical(
                 Spacer(GlanceModifier.width(artGap.dp))
             }
             RadioNowTextPane(context, radio, spec, theme, hasLive, textW, fs, GlanceModifier.defaultWeight())
+            if (spec.showHeart) {
+                Spacer(GlanceModifier.width(8.dp))
+                RadioNowCornerHeart(context, radio, spec, theme)
+            }
         }
         Spacer(GlanceModifier.height(spec.blockGap.dp))
         RadioNowControls(context, radio, spec, theme, fillWidth = true)
+    }
+}
+
+@Composable
+private fun RadioNowCornerHeart(
+    context: Context,
+    radio: WidgetRadio,
+    spec: RadioNowSpec,
+    theme: WidgetTheme
+) {
+    Column(modifier = GlanceModifier.fillMaxHeight(), verticalAlignment = Alignment.Top) {
+        WidgetRound(
+            icon = if (radio.isFavourite) R.drawable.ic_notification_liked else R.drawable.ic_notification_like,
+            description = context.getString(R.string.cd_nravitsya),
+            action = RadioWidgetActions.favourite(context, radio.stationId.orEmpty()),
+            size = spec.heart.dp,
+            iconSize = (spec.heart * 0.48f).roundToInt().dp,
+            fill = WidgetFill.CHIP,
+            tint = if (radio.isFavourite) theme.love else theme.iconTint,
+            isLight = theme.isLight
+        )
     }
 }
 
@@ -152,12 +180,7 @@ private fun RadioNowCapsRow(
 ) {
     val showBadgeInCaps = spec.showLogo && (spec.artSide <= 0f || radio.hasLiveCover)
     val badgeGap = if (spec.artSide > 0f) 6f else 10f
-    val heart = minOf(spec.chip, spec.capsRow)
-    val capsAvail = (
-        textW -
-            (if (showBadgeInCaps) spec.logo + badgeGap else 0f) -
-            (if (spec.showHeart) heart + 8f else 0f)
-        ).coerceAtLeast(48f)
+    val capsAvail = (textW - if (showBadgeInCaps) spec.logo + badgeGap else 0f).coerceAtLeast(48f)
     Row(
         modifier = GlanceModifier.fillMaxWidth().height(spec.capsRow.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -172,19 +195,6 @@ private fun RadioNowCapsRow(
             theme.caps,
             bold = true
         )
-        if (spec.showHeart) {
-            Spacer(GlanceModifier.defaultWeight())
-            WidgetRound(
-                icon = if (radio.isFavourite) R.drawable.ic_notification_liked else R.drawable.ic_notification_like,
-                description = context.getString(R.string.cd_nravitsya),
-                action = RadioWidgetActions.favourite(context, radio.stationId.orEmpty()),
-                size = heart.dp,
-                iconSize = (heart * 0.46f).roundToInt().dp,
-                fill = null,
-                tint = if (radio.isFavourite) theme.love else theme.iconTint,
-                isLight = theme.isLight
-            )
-        }
     }
 }
 
@@ -202,8 +212,8 @@ private fun RadioNowCompact(
     val textW = (
         w - 2f * spec.pad -
             (if (spec.showLogo) spec.logo + 10f else 0f) -
-            (if (spec.showPrev) spec.chip + 6f else 0f) -
-            spec.knob - 6f - (if (spec.showNext) spec.chip + 6f else 0f)
+            (if (spec.showPrev) spec.chip + spec.rowGap else 0f) -
+            spec.knob - spec.rowGap - (if (spec.showNext) spec.chip + spec.rowGap else 0f)
         ).coerceAtLeast(48f)
     Row(
         modifier = GlanceModifier.fillMaxSize()
@@ -274,8 +284,6 @@ private fun RadioNowControls(
         modifier = if (fillWidth) GlanceModifier.fillMaxWidth() else GlanceModifier,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // The presets sit around the knob as a symmetric group: previous — play/pause — next
-        if (fillWidth) Spacer(GlanceModifier.defaultWeight())
         if (spec.showPrev) {
             WidgetRound(
                 icon = R.drawable.ic_widget_prev,
@@ -287,7 +295,7 @@ private fun RadioNowControls(
                 tint = theme.iconTint,
                 isLight = theme.isLight
             )
-            Spacer(GlanceModifier.width(6.dp))
+            if (fillWidth) Spacer(GlanceModifier.defaultWeight()) else Spacer(GlanceModifier.width(spec.rowGap.dp))
         }
         WidgetRound(
             icon = if (radio.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play,
@@ -302,7 +310,7 @@ private fun RadioNowControls(
             isLight = theme.isLight
         )
         if (spec.showNext) {
-            Spacer(GlanceModifier.width(6.dp))
+            if (fillWidth) Spacer(GlanceModifier.defaultWeight()) else Spacer(GlanceModifier.width(spec.rowGap.dp))
             WidgetRound(
                 icon = R.drawable.ic_widget_next,
                 description = context.getString(R.string.cd_sleduyuschiy),
@@ -314,6 +322,5 @@ private fun RadioNowControls(
                 isLight = theme.isLight
             )
         }
-        if (fillWidth) Spacer(GlanceModifier.defaultWeight())
     }
 }

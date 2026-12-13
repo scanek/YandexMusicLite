@@ -79,6 +79,7 @@ internal data class RadioNowSpec(
     val artistLines: Int,
     val knob: Float,
     val chip: Float,
+    val heart: Float,
     val rowGap: Float,
     val showLogo: Boolean,
     val showCaps: Boolean,
@@ -102,12 +103,22 @@ internal fun radioNowSpec(w: Float, h: Float, fontScale: Float, hasStation: Bool
     val innerW = (w - 2f * pad).coerceAtLeast(60f)
     val innerH = (h - 2f * pad).coerceAtLeast(40f)
     val knob = when {
-        large && innerW >= 320f -> 56f
-        innerH >= 180f && innerW >= 300f -> 52f
-        innerH >= 120f -> 44f
-        else -> 38f
+        large && innerW >= 320f -> 64f
+        innerH >= 180f && innerW >= 300f -> 56f
+        innerH >= 120f -> 50f
+        else -> 40f
     }
-    val chip = (knob - 8f).coerceAtLeast(32f)
+    val chip = when {
+        large && innerW >= 320f -> 50f
+        innerH >= 180f && innerW >= 300f -> 46f
+        innerH >= 120f -> 42f
+        else -> 32f
+    }
+    val heart = when {
+        large && innerW >= 320f -> 46f
+        innerH >= 180f && innerW >= 300f -> 44f
+        else -> 42f
+    }
     val capsSp = when {
         large -> 13f
         h >= 190f -> 12f
@@ -120,7 +131,8 @@ internal fun radioNowSpec(w: Float, h: Float, fontScale: Float, hasStation: Bool
     }
     val artistSp = if (large) 14f else 12f
     val capsH = widgetLineDp(capsSp, fontScale)
-    val capsRow = maxOf(capsH, 32f)
+    val logo = if (large) 24f else 20f
+    val capsRow = maxOf(capsH, logo)
     val titleLine = widgetLineDp(titleSp, fontScale)
     val artistLine = widgetLineDp(artistSp, fontScale)
     val gap = when {
@@ -134,18 +146,19 @@ internal fun radioNowSpec(w: Float, h: Float, fontScale: Float, hasStation: Bool
 
     // A short card: one row — the cover/logo, station, song (and artist if room), and the controls beside them
     if (innerH < needed(lines = 1, withArtist = false)) {
-        val logo = (innerH * 0.62f).coerceIn(36f, 64f)
-        // The logo stays only while the words beside it keep a readable width
-        val logoFits = innerW >= logo + 10f + knob + chip + 68f
-        // The previous preset joins only when the words keep their width: the one tap of the knob is never dropped
-        val prevFits = innerW >= (if (logoFits) logo + 10f else 0f) + knob + 2f * chip + 18f + 72f
+        val compactKnob = minOf(44f, (innerH * 0.56f).coerceAtLeast(38f))
+        val compactChip = (compactKnob - 8f).coerceAtLeast(32f)
+        val compactLogo = (innerH * 0.62f).coerceIn(36f, 64f)
+        val logoFits = innerW >= compactLogo + 10f + compactKnob + compactChip + 68f
+        val prevFits = innerW >= (if (logoFits) compactLogo + 10f else 0f) + compactKnob + 2f * compactChip + 26f + 72f
+        val rowGap = if (prevFits) 10f else 6f
         val showCaps = innerW >= 150f
         val showCompactArtist = hasLive && innerH >= (if (showCaps) capsH + 2f else 0f) + titleLine + 2f + artistLine + 4f
         return RadioNowSpec(
             vertical = false, pad = pad,
-            logo = logo, logoCorner = 12f, artSide = logo, artCorner = 12f, blockGap = gap,
+            logo = compactLogo, logoCorner = 12f, artSide = compactLogo, artCorner = 12f, blockGap = gap,
             capsSp = capsSp, capsRow = capsRow, titleSp = titleSp, titleLines = 1, artistSp = artistSp,
-            artistLines = 1, knob = knob, chip = chip, rowGap = 6f,
+            artistLines = 1, knob = compactKnob, chip = compactChip, heart = heart, rowGap = rowGap,
             showLogo = logoFits, showCaps = showCaps,
             showLive = hasLive, showArtist = showCompactArtist, showControls = true,
             showPrev = prevFits, showNext = true, showHeart = false
@@ -168,20 +181,19 @@ internal fun radioNowSpec(w: Float, h: Float, fontScale: Float, hasStation: Bool
         artSide >= 80f -> 14f
         else -> 12f
     }
+    val artGap = if (artSide >= 120f) 16f else 12f
+    val textWithoutHeart = if (showArt) innerW - artSide - artGap else innerW
+    val showHeart = hasStation && (textWithoutHeart - heart - 8f) >= 136f
+    val textPaneW = textWithoutHeart - if (showHeart) heart + 8f else 0f
     val artistLines = if (showArtist && innerH >= needed(titleLines, withArtist = true) + artistLine) 2 else 1
-    // Mini station badge in the caps row: small enough to stay beside the station name without wrapping
-    val logo = if (showArt) (if (large) 24f else 20f) else (if (large) 40f else 32f)
-    val rowH = maxOf(capsRow, logo)
-    val textPaneW = if (showArt) innerW - artSide - 14f else innerW
-    val showHeart = if (showArt) textPaneW >= 180f && hasStation else innerW >= 320f && hasStation
     return RadioNowSpec(
         vertical = true, pad = pad,
         logo = logo, logoCorner = if (showArt) 6f else (if (large) 12f else 10f),
         artSide = artSide, artCorner = artCorner, blockGap = gap,
-        capsSp = capsSp, capsRow = rowH, titleSp = titleSp, titleLines = titleLines,
+        capsSp = capsSp, capsRow = capsRow, titleSp = titleSp, titleLines = titleLines,
         artistSp = artistSp, artistLines = artistLines,
-        knob = knob, chip = chip, rowGap = 8f,
-        showLogo = if (showArt) textPaneW >= logo + 96f && hasStation else innerW >= logo + 150f && hasStation,
+        knob = knob, chip = chip, heart = heart, rowGap = 8f,
+        showLogo = textPaneW >= logo + 90f && hasStation,
         showCaps = true,
         showLive = hasLive, showArtist = showArtist, showControls = true,
         showPrev = true, showNext = true, showHeart = showHeart

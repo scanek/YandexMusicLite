@@ -782,8 +782,29 @@ class WidgetRenderAuditTest {
             failures.add("$tag: play knob missing")
         } else {
             val sideDp = minOf(knob.right - knob.left, knob.bottom - knob.top) / density
-            if (sideDp < 32f) {
-                failures.add("$tag: play knob only ${"%.0f".format(Locale.US, sideDp)}dp to tap")
+            val minKnob = if (profile.h >= 150) 48f else 38f
+            if (sideDp < minKnob) {
+                failures.add("$tag: play knob only ${"%.0f".format(Locale.US, sideDp)}dp < $minKnob dp")
+            }
+        }
+        if (profile.h >= 150 && knob != null) {
+            val prev = buttons.firstOrNull { it.view.contentDescription?.toString() == "Предыдущий" }
+            val next = buttons.firstOrNull { it.view.contentDescription?.toString() == "Следующий" }
+            if (prev != null && next != null) {
+                val leftEdgeGapDp = prev.left / density
+                val rightEdgeGapDp = (wPx - next.right) / density
+                if (abs(leftEdgeGapDp - rightEdgeGapDp) > 2f) {
+                    failures.add("$tag: prev/next asymmetric to edges ($leftEdgeGapDp vs $rightEdgeGapDp dp)")
+                }
+                val knobCenterDp = (knob.left + knob.right) * 0.5f / density
+                if (abs(knobCenterDp - profile.w * 0.5f) > 3f) {
+                    failures.add("$tag: play knob off-center ($knobCenterDp vs ${profile.w * 0.5f})")
+                }
+            }
+            val heart = buttons.firstOrNull { it.view.contentDescription?.toString() == "Нравится" }
+            if (heart != null) {
+                val heartDp = minOf(heart.right - heart.left, heart.bottom - heart.top) / density
+                if (heartDp < 40f) failures.add("$tag: heart button too small ${heartDp}dp")
             }
         }
     }
