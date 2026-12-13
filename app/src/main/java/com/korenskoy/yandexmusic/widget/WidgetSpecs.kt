@@ -145,9 +145,9 @@ internal fun radioNowSpec(w: Float, h: Float, fontScale: Float, hasStation: Bool
         capsRow + gap + titleLine * lines + (if (withArtist) 2f + artistLine else 0f) + gap + knob
 
     // A short card: one row — the cover/logo, station, song (and artist if room), and the controls beside them
-    if (innerH < needed(lines = 1, withArtist = false)) {
-        val compactKnob = minOf(44f, (innerH * 0.56f).coerceAtLeast(38f))
-        val compactChip = (compactKnob - 8f).coerceAtLeast(32f)
+    if (h < 120f || innerH < needed(lines = 1, withArtist = false)) {
+        val compactKnob = if (innerH >= 90f) 42f else 38f
+        val compactChip = if (innerH >= 90f) 34f else 32f
         val compactLogo = (innerH * 0.62f).coerceIn(36f, 64f)
         val logoFits = innerW >= compactLogo + 10f + compactKnob + compactChip + 68f
         val prevFits = innerW >= (if (logoFits) compactLogo + 10f else 0f) + compactKnob + 2f * compactChip + 26f + 72f
