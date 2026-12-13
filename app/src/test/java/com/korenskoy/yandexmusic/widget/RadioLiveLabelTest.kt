@@ -17,6 +17,30 @@ class RadioLiveLabelTest {
         assertEquals("Get Lucky", live.title)
         assertEquals("Daft Punk", live.artist)
         assertNull(live.frequency)
+
+        val hyphen = parseRadioLive("Bi-2 - Полковнику никто не пишет")
+        assertEquals("Полковнику никто не пишет", hyphen.title)
+        assertEquals("Bi-2", hyphen.artist)
+
+        val enDash = parseRadioLive("Кино – Звезда по имени Солнце")
+        assertEquals("Звезда по имени Солнце", enDash.title)
+        assertEquals("Кино", enDash.artist)
+    }
+
+    @Test
+    fun lineSubtitleKeepsWholeArtistWhenTight() {
+        assertEquals(
+            "Daft Punk · Европа Плюс",
+            radioLineSubtitle("Daft Punk", "Европа Плюс", "Прямой эфир", maxChars = 30)
+        )
+        assertEquals(
+            "Daft Punk",
+            radioLineSubtitle("Daft Punk", "Европа Плюс", "Прямой эфир", maxChars = 14)
+        )
+        assertEquals(
+            "Европа Плюс",
+            radioLineSubtitle(null, "Европа Плюс", "Прямой эфир", maxChars = 20)
+        )
     }
 
     @Test

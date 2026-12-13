@@ -58,6 +58,7 @@ fun RadioNowWidgetContent(radio: WidgetRadio) {
         modifier = GlanceModifier.fillMaxSize().widgetCardBackground(theme.bg28, 28.dp),
         contentAlignment = Alignment.Center
     ) {
+        WidgetGlowBackdrop(radio.glow, w, h, theme)
         if (spec.vertical) {
             RadioNowVertical(context, radio, spec, theme, hasLive, w, fs)
         } else {
@@ -78,51 +79,45 @@ private fun RadioNowVertical(
     fs: Float
 ) {
     Column(GlanceModifier.fillMaxSize().padding(spec.pad.dp)) {
-        val heart = minOf(spec.chip, spec.capsRow)
-        val capsAvail = (
+        val artGap = if (spec.artSide >= 120f) 16f else 12f
+        val textW = (
             w - 2f * spec.pad -
-                (if (spec.showLogo) spec.logo + 10f else 0f) -
-                (if (spec.showHeart) heart + 8f else 0f)
+                (if (spec.artSide > 0f) spec.artSide + artGap else 0f)
             ).coerceAtLeast(48f)
         Row(
-            modifier = GlanceModifier.fillMaxWidth().height(spec.capsRow.dp)
-                .clickable(WidgetActions.open(context, MainTab.RADIO.route)),
+            modifier = GlanceModifier.fillMaxWidth().defaultWeight()
+                .clickable(WidgetActions.open(context, MainTab.CAR.route)),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (spec.showLogo) {
-                RadioLogo(radio, spec.logo, theme)
-                Spacer(GlanceModifier.width(10.dp))
+            if (spec.artSide > 0f) {
+                RadioArt(radio, sideDp = spec.artSide, cornerDp = spec.artCorner, theme = theme)
+                Spacer(GlanceModifier.width(artGap.dp))
             }
-            WidgetText(
-                fitWords(capsText(radio, context, hasLive), tickerCharsPerLine(capsAvail, spec.capsSp, fs, bold = true)),
-                spec.capsSp.sp,
-                theme.caps,
-                bold = true
-            )
-            // The heart of the station sits in its own row, so the presets below stay a symmetric group
-            if (spec.showHeart) {
-                Spacer(GlanceModifier.defaultWeight())
-                WidgetRound(
-                    icon = if (radio.isFavourite) R.drawable.ic_notification_liked else R.drawable.ic_notification_like,
-                    description = context.getString(R.string.cd_nravitsya),
-                    action = RadioWidgetActions.favourite(context, radio.stationId.orEmpty()),
-                    size = heart.dp,
-                    iconSize = (heart * 0.46f).roundToInt().dp,
-                    fill = null,
-                    tint = if (radio.isFavourite) theme.love else theme.iconTint,
-                    isLight = theme.isLight
-                )
-            }
+            RadioNowTextPane(context, radio, spec, theme, hasLive, textW, fs, GlanceModifier.defaultWeight())
         }
         Spacer(GlanceModifier.height(spec.blockGap.dp))
-        // The song sits between the station and the controls: a tall card does not leave a dead band above the knob
-        Spacer(GlanceModifier.defaultWeight())
-        val textW = (w - 2f * spec.pad).coerceAtLeast(48f)
-        val title = when {
-            hasLive -> radio.liveTitle.orEmpty()
-            radio.hasStation -> radio.name.orEmpty()
-            else -> context.getString(R.string.widget_radio_hint)
-        }
+        RadioNowControls(context, radio, spec, theme, fillWidth = true)
+    }
+}
+
+@Composable
+private fun RadioNowTextPane(
+    context: Context,
+    radio: WidgetRadio,
+    spec: RadioNowSpec,
+    theme: WidgetTheme,
+    hasLive: Boolean,
+    textW: Float,
+    fs: Float,
+    modifier: GlanceModifier
+) {
+    val title = when {
+        hasLive -> radio.liveTitle.orEmpty()
+        radio.hasStation -> radio.name.orEmpty()
+        else -> context.getString(R.string.widget_radio_hint)
+    }
+    Column(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        RadioNowCapsRow(context, radio, spec, theme, hasLive, textW, fs)
         WidgetText(
             fitWords(title, tickerCharsPerLine(textW, spec.titleSp, fs, bold = true), spec.titleLines),
             spec.titleSp.sp,
@@ -132,13 +127,64 @@ private fun RadioNowVertical(
         )
         if (spec.showArtist) {
             WidgetText(
-                fitWords(subtitleText(radio, context, hasLive), tickerCharsPerLine(textW, spec.artistSp, fs, bold = false)),
+                fitWords(
+                    subtitleText(radio, context, hasLive),
+                    tickerCharsPerLine(textW, spec.artistSp, fs, bold = false),
+                    spec.artistLines
+                ),
                 spec.artistSp.sp,
-                theme.textSoft
+                theme.textSoft,
+                lines = spec.artistLines
             )
         }
-        Spacer(GlanceModifier.defaultWeight())
-        RadioNowControls(context, radio, spec, theme, fillWidth = true)
+    }
+}
+
+@Composable
+private fun RadioNowCapsRow(
+    context: Context,
+    radio: WidgetRadio,
+    spec: RadioNowSpec,
+    theme: WidgetTheme,
+    hasLive: Boolean,
+    textW: Float,
+    fs: Float
+) {
+    val showBadgeInCaps = spec.showLogo && (spec.artSide <= 0f || radio.hasLiveCover)
+    val badgeGap = if (spec.artSide > 0f) 6f else 10f
+    val heart = minOf(spec.chip, spec.capsRow)
+    val capsAvail = (
+        textW -
+            (if (showBadgeInCaps) spec.logo + badgeGap else 0f) -
+            (if (spec.showHeart) heart + 8f else 0f)
+        ).coerceAtLeast(48f)
+    Row(
+        modifier = GlanceModifier.fillMaxWidth().height(spec.capsRow.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (showBadgeInCaps) {
+            RadioArt(radio, sideDp = spec.logo, cornerDp = spec.logoCorner, theme = theme, preferStationLogo = true)
+            Spacer(GlanceModifier.width(badgeGap.dp))
+        }
+        WidgetText(
+            fitWords(capsText(radio, context, hasLive), tickerCharsPerLine(capsAvail, spec.capsSp, fs, bold = true)),
+            spec.capsSp.sp,
+            theme.caps,
+            bold = true
+        )
+        if (spec.showHeart) {
+            Spacer(GlanceModifier.defaultWeight())
+            WidgetRound(
+                icon = if (radio.isFavourite) R.drawable.ic_notification_liked else R.drawable.ic_notification_like,
+                description = context.getString(R.string.cd_nravitsya),
+                action = RadioWidgetActions.favourite(context, radio.stationId.orEmpty()),
+                size = heart.dp,
+                iconSize = (heart * 0.46f).roundToInt().dp,
+                fill = null,
+                tint = if (radio.isFavourite) theme.love else theme.iconTint,
+                isLight = theme.isLight
+            )
+        }
     }
 }
 
@@ -162,11 +208,11 @@ private fun RadioNowCompact(
     Row(
         modifier = GlanceModifier.fillMaxSize()
             .padding(horizontal = spec.pad.dp, vertical = (spec.pad / 2f).dp)
-            .clickable(WidgetActions.open(context, MainTab.RADIO.route)),
+            .clickable(WidgetActions.open(context, MainTab.CAR.route)),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (spec.showLogo) {
-            RadioLogo(radio, spec.logo, theme)
+            RadioArt(radio, sideDp = spec.logo, cornerDp = spec.logoCorner, theme = theme)
             Spacer(GlanceModifier.width(10.dp))
         }
         Column(modifier = GlanceModifier.defaultWeight()) {
@@ -189,6 +235,13 @@ private fun RadioNowCompact(
                 theme.text,
                 bold = true
             )
+            if (spec.showArtist) {
+                WidgetText(
+                    fitWords(subtitleText(radio, context, hasLive), tickerCharsPerLine(textW, spec.artistSp, fs, bold = false)),
+                    spec.artistSp.sp,
+                    theme.textSoft
+                )
+            }
         }
         Spacer(GlanceModifier.width(6.dp))
         RadioNowControls(context, radio, spec, theme, fillWidth = false)

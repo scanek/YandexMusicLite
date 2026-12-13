@@ -97,9 +97,15 @@ data class WidgetRadio(
     val liveTitle: String? = null,
     val liveArtist: String? = null,
     /** The station's frequency (from its own line, "106.2 FM • HLS AAC"). */
-    val frequency: String? = null
+    val frequency: String? = null,
+    /** Cover artwork of the song currently playing on the radio; null falls back to [logo]. */
+    val cover: Bitmap? = null,
+    /** Soft colour backdrop derived from [cover] or [logo]. */
+    val glow: Bitmap? = null
 ) {
     val hasStation: Boolean get() = stationId != null && !name.isNullOrBlank()
+    val displayArt: Bitmap? get() = cover ?: logo
+    val hasLiveCover: Boolean get() = cover != null
 }
 
 /**
@@ -143,20 +149,59 @@ fun RadioWidgetContent(radio: WidgetRadio) {
                 RadioEmptyContent(context, spec, theme)
                 return@Row
             }
+            val hasLive = radio.liveTitle != null && radio.isCurrentStation
             if (spec.showCover) {
-                RadioLogo(radio, spec.cover, theme)
+                RadioArt(radio, sideDp = spec.cover, cornerDp = 14f, theme = theme)
                 Spacer(GlanceModifier.width(spec.coverGap.dp))
             }
-            Column(modifier = GlanceModifier.defaultWeight()) {
-                WidgetText(radio.name.orEmpty(), 15.sp, theme.text, bold = true, scrollWidthDp = spec.textW)
-                if (spec.showArtist) {
-                    WidgetText(radio.subtitle.orEmpty(), 12.sp, theme.textSoft, scrollWidthDp = spec.textW)
-                }
-            }
+            RadioLineText(radio, spec, fs, theme, hasLive, GlanceModifier.defaultWeight())
             Spacer(GlanceModifier.width(6.dp))
             RadioButtons(context, radio, spec, theme)
         }
     }
+}
+
+@Composable
+private fun RadioLineText(
+    radio: WidgetRadio,
+    spec: LineSpec,
+    fs: Float,
+    theme: WidgetTheme,
+    hasLive: Boolean,
+    modifier: GlanceModifier
+) {
+    Column(modifier = modifier) {
+        if (hasLive) {
+            val title = fitWords(radio.liveTitle.orEmpty(), tickerCharsPerLine(spec.textW, 15f, fs, bold = true))
+            WidgetText(title, 15.sp, theme.text, bold = true)
+        } else {
+            WidgetText(radio.name.orEmpty(), 15.sp, theme.text, bold = true, scrollWidthDp = spec.textW)
+        }
+        if (spec.showArtist) {
+            RadioLineSubtitle(radio, spec, fs, theme, hasLive)
+        }
+    }
+}
+
+@Composable
+private fun RadioLineSubtitle(
+    radio: WidgetRadio,
+    spec: LineSpec,
+    fs: Float,
+    theme: WidgetTheme,
+    hasLive: Boolean
+) {
+    if (!hasLive) {
+        WidgetText(radio.subtitle.orEmpty(), 12.sp, theme.textSoft, scrollWidthDp = spec.textW)
+        return
+    }
+    val sub = radioLineSubtitle(
+        artist = radio.liveArtist,
+        stationName = radio.name,
+        fallback = radio.subtitle.orEmpty(),
+        maxChars = tickerCharsPerLine(spec.textW, 12f, fs, bold = false)
+    )
+    WidgetText(sub, 12.sp, theme.textSoft)
 }
 
 /** Nothing chosen yet: the same tap starts the radio, the last station or the first of the curated ones. */
@@ -184,18 +229,31 @@ private fun RowScope.RadioEmptyContent(context: Context, spec: LineSpec, theme: 
 }
 
 @Composable
-internal fun RadioLogo(radio: WidgetRadio, logoDp: Float, theme: WidgetTheme) {
-    val bmp = rememberWidgetBitmap(radio.logo, logoDp, logoDp, 14f, cropToAspect = true)
-    val base = GlanceModifier.size(logoDp.dp).background(ImageProvider(theme.coverChip14))
-    val boxMod = if (Build.VERSION.SDK_INT >= 31) base.cornerRadius(14.dp) else base
+internal fun RadioArt(
+    radio: WidgetRadio,
+    sideDp: Float,
+    cornerDp: Float,
+    theme: WidgetTheme,
+    preferStationLogo: Boolean = false
+) {
+    val sourceBitmap = if (preferStationLogo) radio.logo else radio.displayArt
+    val isTrackCover = !preferStationLogo && radio.hasLiveCover
+    val bmp = rememberWidgetBitmap(sourceBitmap, sideDp, sideDp, cornerDp, cropToAspect = true)
+    val chipRes = if (cornerDp >= 16f) theme.coverChip18 else theme.coverChip14
+    val base = GlanceModifier.size(sideDp.dp).background(ImageProvider(chipRes))
+    val boxMod = if (Build.VERSION.SDK_INT >= 31) base.cornerRadius(cornerDp.dp) else base
     Box(modifier = boxMod, contentAlignment = Alignment.Center) {
         if (bmp != null) {
-            val imgBase = GlanceModifier.size(logoDp.dp)
-            val imgMod = if (Build.VERSION.SDK_INT >= 31) imgBase.cornerRadius(14.dp) else imgBase
-            val scale = if (Build.VERSION.SDK_INT >= 31) ContentScale.Fit else ContentScale.FillBounds
+            val imgBase = GlanceModifier.size(sideDp.dp)
+            val imgMod = if (Build.VERSION.SDK_INT >= 31) imgBase.cornerRadius(cornerDp.dp) else imgBase
+            val scale = when {
+                Build.VERSION.SDK_INT < 31 -> ContentScale.FillBounds
+                isTrackCover -> ContentScale.Crop
+                else -> ContentScale.Fit
+            }
             Image(ImageProvider(bmp), contentDescription = radio.name, modifier = imgMod, contentScale = scale)
         } else {
-            val noteDp = (logoDp * 0.46f).roundToInt().coerceAtLeast(18).dp
+            val noteDp = (sideDp * 0.46f).roundToInt().coerceAtLeast(12).dp
             Image(
                 ImageProvider(R.drawable.ic_widget_radio),
                 contentDescription = null,
@@ -304,25 +362,47 @@ internal fun rememberWidgetRadio(context: Context): WidgetRadio {
     }
     val stationId = station?.id
     val artKey = stationId?.let { WidgetArtCache.keyForStation(it, station?.logoUrl) }
-    var logo by remember(artKey) { mutableStateOf(artKey?.let { WidgetArtCache.get(it)?.first }) }
+    val cachedLogo = remember(artKey) { artKey?.let { WidgetArtCache.get(it) } ?: (null to null) }
+    var logoArt by remember(artKey) { mutableStateOf(cachedLogo) }
     LaunchedEffect(artKey) {
         val shown = station
         if (shown == null || artKey == null) {
-            logo = null
+            logoArt = null to null
         } else {
-            val hit = WidgetArtCache.get(artKey)?.first
-            if (hit != null) {
-                logo = hit
+            val hit = WidgetArtCache.get(artKey)
+            if (hit != null && hit.first != null) {
+                logoArt = hit
             } else {
                 val loaded = loadStationLogo(context, shown)
-                if (loaded != null) WidgetArtCache.put(artKey, loaded to null)
-                logo = loaded
+                val pair = if (loaded != null) loaded to makeArtGlow(loaded) else null to null
+                if (pair.first != null) WidgetArtCache.put(artKey, pair)
+                logoArt = pair
             }
         }
     }
     val playingThis = isPlaying && source == PlaylistSource.RADIO && track?.idString == stationId?.let { "radio_$it" }
     val currentThis = source == PlaylistSource.RADIO && track?.idString == stationId?.let { "radio_$it" }
-    val live = widgetLive(track)
+    val liveCoverUri = track?.takeIf { currentThis }?.coverUri
+        ?.takeIf { it.isNotBlank() && it != station?.logoUrl }
+    val liveCoverKey = liveCoverUri?.let { uri -> track?.let { WidgetArtCache.keyFor(it.idString, uri) } }
+    val cachedCover = remember(liveCoverKey) { liveCoverKey?.let { WidgetArtCache.get(it) } ?: (null to null) }
+    var liveArt by remember(liveCoverKey) { mutableStateOf(cachedCover) }
+    LaunchedEffect(liveCoverKey) {
+        val currentTrack = track
+        if (!currentThis || currentTrack == null || liveCoverKey == null) {
+            liveArt = null to null
+        } else {
+            val hit = WidgetArtCache.get(liveCoverKey)
+            if (hit != null && hit.first != null) {
+                liveArt = hit
+            } else {
+                val loaded = loadWidgetTrackArt(context, currentTrack)
+                if (loaded.first != null) WidgetArtCache.put(liveCoverKey, loaded)
+                liveArt = loaded
+            }
+        }
+    }
+    val live = if (currentThis) widgetLive(track) else RadioLive(null, null, null)
     return WidgetRadio(
         stationId = stationId,
         name = station?.name,
@@ -332,11 +412,13 @@ internal fun rememberWidgetRadio(context: Context): WidgetRadio {
         isFavourite = stationId != null && stationId in favourites,
         previousId = stationId?.let { RadioRules.step(stations, favourites, it, -1)?.id },
         nextId = stationId?.let { RadioRules.step(stations, favourites, it, +1)?.id },
-        logo = logo,
+        logo = logoArt.first,
         isLightTheme = isLightTheme,
         liveTitle = live.title,
         liveArtist = live.artist,
-        frequency = live.frequency ?: station?.frequency
+        frequency = live.frequency ?: station?.frequency,
+        cover = liveArt.first,
+        glow = liveArt.second ?: logoArt.second
     )
 }
 
@@ -351,7 +433,7 @@ internal suspend fun ensureRadioWidgetLogoCached(context: Context) {
     val station = RadioRules.start(stations, favourites, lastId) ?: return
     val key = WidgetArtCache.keyForStation(station.id, station.logoUrl)
     if (WidgetArtCache.get(key)?.first != null) return
-    loadStationLogo(context, station)?.let { WidgetArtCache.put(key, it to null) }
+    loadStationLogo(context, station)?.let { WidgetArtCache.put(key, it to makeArtGlow(it)) }
 }
 
 private suspend fun loadStationLogo(context: Context, station: RadioStation): Bitmap? {

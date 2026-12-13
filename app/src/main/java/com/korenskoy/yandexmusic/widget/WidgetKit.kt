@@ -129,11 +129,23 @@ internal fun parseRadioLive(line: String?): RadioLive {
         val frequency = text.substringBefore(" • ").trim()
         return RadioLive(title = null, artist = null, frequency = frequency.takeIf { it.isNotEmpty() })
     }
-    val parts = text.split(" — ", limit = 2)
-    if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
-        return RadioLive(title = parts[1].trim(), artist = parts[0].trim(), frequency = null)
+    val separator = listOf(" — ", " – ", " - ").firstOrNull { text.contains(it) }
+    if (separator != null) {
+        val parts = text.split(separator, limit = 2)
+        if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+            return RadioLive(title = parts[1].trim(), artist = parts[0].trim(), frequency = null)
+        }
     }
     return RadioLive(title = text, artist = null, frequency = null)
+}
+
+/** Builds the subtitle line for compact 4×1 radio cards: keeps the artist whole before adding the station. */
+internal fun radioLineSubtitle(artist: String?, stationName: String?, fallback: String, maxChars: Int): String {
+    val cleanArtist = artist?.trim().orEmpty()
+    val cleanStation = stationName?.trim().orEmpty()
+    if (cleanArtist.isEmpty()) return cleanStation.ifEmpty { fallback }
+    val combined = if (cleanStation.isNotEmpty()) "$cleanArtist · $cleanStation" else cleanArtist
+    return if (combined.length <= maxChars) combined else fitWords(cleanArtist, maxChars)
 }
 
 /** The live words of [track] for the widgets: empty for anything but a station. */
@@ -286,6 +298,14 @@ internal suspend fun ensureWidgetArtCached(context: Context, track: TrackDetails
     if (loaded.first != null) WidgetArtCache.put(key, loaded)
 }
 
+internal suspend fun loadWidgetTrackArt(context: Context, track: TrackDetailsDto): Pair<Bitmap?, Bitmap?> =
+    loadArt(context, track)
+
+internal fun makeArtGlow(bitmap: Bitmap): Bitmap? = runCatching {
+    val tiny = bitmap.scale(GLOW_TINY, GLOW_TINY)
+    tiny.scale(GLOW_PX, GLOW_PX)
+}.getOrNull()
+
 private suspend fun loadArt(context: Context, track: TrackDetailsDto): Pair<Bitmap?, Bitmap?> {
     val uri = track.coverUri ?: return null to null
     val data = uri.toCoverUrl(CoverSize.Medium) ?: return null to null
@@ -296,11 +316,7 @@ private suspend fun loadArt(context: Context, track: TrackDetailsDto): Pair<Bitm
         .apply { if (track.isRadio) browserUserAgent() }
         .build()
     val cover = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap() ?: return null to null
-    val glow = runCatching {
-        val tiny = cover.scale(GLOW_TINY, GLOW_TINY)
-        tiny.scale(GLOW_PX, GLOW_PX)
-    }.getOrNull()
-    return cover to glow
+    return cover to makeArtGlow(cover)
 }
 
 private const val COVER_PX = 360

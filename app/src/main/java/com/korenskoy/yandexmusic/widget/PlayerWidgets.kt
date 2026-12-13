@@ -158,7 +158,7 @@ fun PlayerWidgetContent(now: WidgetNow) {
 }
 
 @Composable
-private fun WidgetGlowBackdrop(glow: Bitmap?, w: Float, h: Float, theme: WidgetTheme) {
+internal fun WidgetGlowBackdrop(glow: Bitmap?, w: Float, h: Float, theme: WidgetTheme) {
     val glowBmp = rememberWidgetBitmap(glow, w, h, 28f, cropToAspect = false, maxSidePx = 192) ?: return
     val glowMod = if (Build.VERSION.SDK_INT >= 31) GlanceModifier.fillMaxSize().cornerRadius(28.dp) else GlanceModifier.fillMaxSize()
     Image(ImageProvider(glowBmp), contentDescription = null, modifier = glowMod, contentScale = ContentScale.FillBounds)

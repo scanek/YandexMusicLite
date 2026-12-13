@@ -71,12 +71,13 @@ class RadioNowWidgetTest {
     }
 
     @Test
-    fun theShortCardFoldsIntoOneRow() = runGlanceAppWidgetUnitTest {
+    fun theShortCardFoldsIntoOneRowWithArtistWhenItFits() = runGlanceAppWidgetUnitTest {
         setContext(context)
         setAppWidgetSize(DpSize(320.dp, 110.dp))
         provideComposable { RadioNowWidgetContent(station(live = true)) }
         onNode(hasText("ЕВРОПА ПЛЮС")).assertExists()
         onNode(hasText("Get Lucky")).assertExists()
+        onNode(hasText("Daft Punk")).assertExists()
         onNode(hasContentDescription("Воспроизведение или пауза")).assertExists()
         onNode(hasContentDescription("Предыдущий")).assertExists()
         onNode(hasContentDescription("Следующий")).assertExists()

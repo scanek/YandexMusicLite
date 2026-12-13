@@ -70,6 +70,22 @@ class RadioWidgetTest {
     }
 
     @Test
+    fun liveRadioShowsTrackTitleAndArtistOnTheLineWidget() = runGlanceAppWidgetUnitTest {
+        setContext(context)
+        setAppWidgetSize(DpSize(430.dp, 72.dp))
+        provideComposable {
+            RadioWidgetContent(
+                station(subtitle = "Прямой эфир", playing = true).copy(
+                    liveTitle = "Get Lucky",
+                    liveArtist = "Daft Punk"
+                )
+            )
+        }
+        onNode(hasText("Get Lucky")).assertExists()
+        onNode(hasText("Daft Punk · Европа Плюс")).assertExists()
+    }
+
+    @Test
     fun withNoCatalogTheSameTapStartsTheRadio() = runGlanceAppWidgetUnitTest {
         setContext(context)
         setAppWidgetSize(DpSize(320.dp, 72.dp))

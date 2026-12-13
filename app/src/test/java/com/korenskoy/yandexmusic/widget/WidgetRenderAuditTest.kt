@@ -633,15 +633,16 @@ class WidgetRenderAuditTest {
         }
 
         // The station's name is what the widget is for: it must be there and readable, not a clipped strip
+        val expectedTitle = if (radio.liveTitle != null && radio.isCurrentStation) radio.liveTitle else radio.name
         if (radio.hasStation && profile.w >= 250) {
             val nameLeaf = leaves.firstOrNull {
                 val tv = it.view as? TextView ?: return@firstOrNull false
-                tv.text.toString().startsWith(radio.name.orEmpty().take(4))
+                tv.text.toString().startsWith(expectedTitle.orEmpty().take(4))
             }
             if (nameLeaf == null) {
-                failures.add("$tag: station name TextView [${radio.name}] missing")
+                failures.add("$tag: title TextView [$expectedTitle] missing")
             } else if ((nameLeaf.right - nameLeaf.left) < (48f * density).roundToInt()) {
-                failures.add("$tag: station name too narrow ${nameLeaf.right - nameLeaf.left}px")
+                failures.add("$tag: title too narrow ${nameLeaf.right - nameLeaf.left}px")
             }
         }
 
@@ -685,6 +686,12 @@ class WidgetRenderAuditTest {
         val states = listOf(
             "station" to radio("Европа Плюс"),
             "playing" to radio("Европа Плюс", playing = true),
+            "live_cover" to radio("Европа Плюс", playing = true).copy(
+                liveTitle = "Get Lucky",
+                liveArtist = "Daft Punk",
+                cover = dummyBitmap(64, Color.rgb(180, 48, 64)),
+                glow = dummyBitmap(32, Color.rgb(64, 20, 32))
+            ),
             "long_name" to radio("Радио 7 на семи холмах"),
             "favourite_light" to radio("Европа Плюс", favourite = true, light = true),
             "empty" to radio(null)
@@ -812,6 +819,10 @@ class WidgetRenderAuditTest {
         val states = listOf(
             "station" to radio(live = false),
             "live" to radio(live = true),
+            "live_cover" to radio(live = true).copy(
+                cover = dummyBitmap(64, Color.rgb(180, 48, 64)),
+                glow = dummyBitmap(32, Color.rgb(64, 20, 32))
+            ),
             "live_light" to radio(live = true, light = true),
             "empty" to radio(live = false, station = null)
         )

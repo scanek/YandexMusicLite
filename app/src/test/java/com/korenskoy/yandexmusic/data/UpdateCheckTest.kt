@@ -35,4 +35,15 @@ class UpdateCheckTest {
         // The clock went back (a head unit without its time): checked
         assertTrue(UpdateSchedule.due(now = 1 * hour, lastAt = 5 * hour, lastOk = true))
     }
+
+    @Test
+    fun cleanChangelogKeepsSummaryBulletsAndDropsCompareNoise() {
+        val raw = """
+            - Обложки треков в виджетах радио
+            - Понятное описание в обновлении
+            **Full Changelog**: https://github.com/scanek/YandexMusicLite/compare/v1.19.9...v1.19.10
+        """.trimIndent()
+        val cleaned = GitHubUpdateManager.cleanChangelog(raw, "Небольшие технические правки")
+        assertEquals("• Обложки треков в виджетах радио\n• Понятное описание в обновлении", cleaned)
+    }
 }

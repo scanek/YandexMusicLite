@@ -82,11 +82,37 @@ jobs:
           mkdir -p release_artifacts
           cp app/build/outputs/apk/release/*.apk release_artifacts/YandexMusicLite.apk
 
+      - name: Prepare release notes
+        run: |
+          python3 - "${GITHUB_REF_NAME}" << 'EOF'
+          import re, subprocess, sys
+          tag = sys.argv[1]
+          notes = ""
+          try:
+              text = open("CHANGELOG.md", encoding="utf-8").read()
+              m = re.search(rf"^##\s+{re.escape(tag)}\b[^\n]*\n(.*?)(?=^##\s+|\Z)", text, re.M | re.S)
+              if m:
+                  notes = m.group(1).strip()
+          except FileNotFoundError:
+              pass
+          if not notes:
+              prev = subprocess.run(["git", "describe", "--tags", "--abbrev=0", f"{tag}^"], capture_output=True, text=True)
+              rev_range = f"{prev.stdout.strip()}..{tag}" if prev.returncode == 0 and prev.stdout.strip() else tag
+              log = subprocess.run(
+                  ["git", "log", "--no-merges", "--pretty=format:\u2022 %s", rev_range],
+                  capture_output=True, text=True
+              ).stdout.splitlines()
+              bullets = [line for line in log if "chore: bump version" not in line]
+              notes = "\n".join(bullets)
+          with open("release_artifacts/notes.md", "w", encoding="utf-8") as f:
+              f.write(notes or "\u041e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u044f.")
+          EOF
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           files: release_artifacts/YandexMusicLite.apk
-          generate_release_notes: true
+          body_path: release_artifacts/notes.md
           name: Yandex Music Lite ${{ github.ref_name }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
