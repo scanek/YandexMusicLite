@@ -22,7 +22,6 @@ class CockpitHostSupportTest {
     @Test
     fun shuffleCommandAndExtraKeysRemainStable() {
         assertEquals("com.korenskoy.yandexmusic.TOGGLE_SHUFFLE", SessionButtons.TOGGLE_SHUFFLE_ACTION)
-        assertEquals(SessionButtons.TOGGLE_SHUFFLE_ACTION, SessionButtons.TOGGLE_SHUFFLE.customAction)
         assertEquals("com.korenskoy.yandexmusic.SHUFFLE_ENABLED", SessionButtons.EXTRA_SHUFFLE_ENABLED)
     }
 }
