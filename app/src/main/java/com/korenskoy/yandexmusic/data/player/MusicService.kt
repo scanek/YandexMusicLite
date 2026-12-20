@@ -11,6 +11,8 @@ import android.content.pm.ServiceInfo
 import android.os.Looper
 import android.os.Handler
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import android.os.Build
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -314,6 +316,7 @@ class MusicService : MediaLibraryService() {
                 }
                 val transportOnly = Player.Commands.Builder()
                     .addAll(
+                        Player.COMMAND_PREPARE,
                         Player.COMMAND_PLAY_PAUSE,
                         Player.COMMAND_SEEK_TO_NEXT,
                         Player.COMMAND_SEEK_TO_PREVIOUS,
@@ -431,7 +434,18 @@ class MusicService : MediaLibraryService() {
                 resumptionPending = true
                 serviceScope.launch {
                     val resumable = try {
-                        playbackController.prepareResumption(startPlayback = isForPlayback)
+                        val prepared = playbackController.prepareResumption(startPlayback = isForPlayback)
+                        if (prepared != null) {
+                            prepared
+                        } else if (isForPlayback) {
+                            playbackController.playMyVibe()
+                            withTimeoutOrNull(WAVE_RESUMPTION_WAIT_MS) { playerRepository.isPlaying.first { it } }
+                            val fallbackItem = libraryTree.item(MediaLibraryTree.WAVE_ID)
+                                ?: MediaItem.Builder().setMediaId(MediaLibraryTree.WAVE_ID).build()
+                            fallbackItem to 0L
+                        } else {
+                            null
+                        }
                     } finally {
                         resumptionPending = false
                     }
@@ -513,6 +527,9 @@ class MusicService : MediaLibraryService() {
         return object : ForwardingPlayer(activePlayer) {
             override fun getAvailableCommands(): Player.Commands {
                 return super.getAvailableCommands().buildUpon()
+                    .add(Player.COMMAND_PREPARE)
+                    .add(Player.COMMAND_SET_MEDIA_ITEM)
+                    .add(Player.COMMAND_CHANGE_MEDIA_ITEMS)
                     .add(Player.COMMAND_PLAY_PAUSE)
                     .add(Player.COMMAND_STOP)
                     .add(Player.COMMAND_SEEK_TO_NEXT)
@@ -772,6 +789,7 @@ class MusicService : MediaLibraryService() {
         private const val PROMISE_STEP_MS = 1_000L
         /** A resumption still not done after this is not coming. */
         private const val PROMISE_WATCH_MS = 30_000L
+        private const val WAVE_RESUMPTION_WAIT_MS = 4_000L
         private const val PROMISE_NOTIFICATION_ID = 7_301
         private const val TAG = "MusicService"
     }
