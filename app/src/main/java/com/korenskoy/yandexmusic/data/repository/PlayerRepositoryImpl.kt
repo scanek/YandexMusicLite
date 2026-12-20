@@ -20,6 +20,7 @@ import androidx.media3.common.PlaybackException
 import com.korenskoy.yandexmusic.data.player.PlaybackJournal
 import com.korenskoy.yandexmusic.data.player.PlaybackWakeLockHelper
 import androidx.core.net.toUri
+import android.graphics.BitmapFactory
 import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
@@ -1116,6 +1117,10 @@ private class TrackMediaItemFactory(
             metadata.setArtworkUri(coverUrl?.toUri())
             if (coverUrl != null && (coverUrl.startsWith("https://") || coverUrl.startsWith("http://"))) {
                 remoteArtwork(coverUrl)?.let { metadata.setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
+            } else if (coverUrl != null && coverUrl.startsWith("android.resource://")) {
+                localArtwork(coverUrl)?.takeIf(::isDecodableBitmap)?.let {
+                    metadata.setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                }
             }
         }
         return metadata.build()
@@ -1147,6 +1152,12 @@ private class TrackMediaItemFactory(
 
     private suspend fun localArtwork(coverUrl: String?): ByteArray? = withContext(Dispatchers.IO) {
         runCatching { coverUrl?.let(readArtwork) }.getOrNull()
+    }
+
+    private fun isDecodableBitmap(bytes: ByteArray): Boolean {
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+        return opts.outWidth > 0 && opts.outHeight > 0
     }
 
     private suspend fun remoteArtwork(coverUrl: String): ByteArray? {

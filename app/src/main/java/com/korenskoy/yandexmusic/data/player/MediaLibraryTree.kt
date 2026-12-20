@@ -17,6 +17,8 @@ import com.korenskoy.yandexmusic.data.network.TrackDownloadManager
 import com.korenskoy.yandexmusic.data.dto.TrackDetailsDto
 import com.korenskoy.yandexmusic.data.repository.LibraryRepository
 import com.korenskoy.yandexmusic.data.repository.RadioRepository
+import com.korenskoy.yandexmusic.data.repository.RadioRules
+import kotlinx.coroutines.flow.first
 import com.korenskoy.yandexmusic.data.repository.UserPlaylistsRepository
 import com.korenskoy.yandexmusic.data.local.LocalMusicRepository
 import com.korenskoy.yandexmusic.data.local.LocalRules
@@ -142,6 +144,25 @@ class MediaLibraryTree @Inject constructor(
         return when {
             mediaId.isEmpty() && !searchQuery.isNullOrBlank() -> searchAction(searchQuery.trim())
             mediaId.isEmpty() || mediaId == WAVE_ID -> ({ playbackController.playMyVibe() })
+            mediaId == LIKED_ID -> if (liked.isEmpty()) null else ({ playbackController.playAllLikedTracks(shuffle = false) })
+            mediaId == DOWNLOADED_ID -> {
+                val offline = downloaded()
+                if (offline.isNotEmpty()) {
+                    queueAction(offline.first().idString, offline, liked)
+                } else {
+                    val local = deviceQueue(ALL_DEVICE).orEmpty()
+                    val first = local.firstOrNull()
+                    if (first == null) null else ({ playbackController.playOnDevice(first.idString, local) })
+                }
+            }
+            mediaId == RADIO_ID -> {
+                val stations = radioRepository.getBuiltinStations()
+                val lastId = runCatching { radioRepository.lastStationId.first() }.getOrNull()
+                val favourites = runCatching { radioRepository.favoriteStationIds.first() }.getOrNull().orEmpty()
+                RadioRules.start(stations, favourites, lastId)?.let { station ->
+                    { playbackController.playRadioStation(station) }
+                }
+            }
             mediaId.startsWith(LIKED_PREFIX) -> queueAction(mediaId.removePrefix(LIKED_PREFIX), liked, liked)
             mediaId.startsWith(DOWNLOADED_PREFIX) -> queueAction(mediaId.removePrefix(DOWNLOADED_PREFIX), downloaded(), liked)
             mediaId.startsWith(PLAYLIST_TRACK_PREFIX) -> {

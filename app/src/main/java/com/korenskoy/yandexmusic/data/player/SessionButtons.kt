@@ -24,6 +24,7 @@ internal object SessionButtons {
     val LIKE: SessionCommand by lazy { SessionCommand(LIKE_ACTION, Bundle.EMPTY) }
     val LIKED: SessionCommand by lazy { SessionCommand(LIKED_ACTION, Bundle.EMPTY) }
     val DISLIKE: SessionCommand by lazy { SessionCommand("com.korenskoy.yandexmusic.DISLIKE", Bundle.EMPTY) }
+    val TOGGLE_SHUFFLE: SessionCommand by lazy { SessionCommand(TOGGLE_SHUFFLE_ACTION, Bundle.EMPTY) }
 
     enum class Kind { DISLIKE, LIKE, UNLIKE }
 
@@ -35,6 +36,8 @@ internal object SessionButtons {
 
     const val LIKE_ACTION = "com.korenskoy.yandexmusic.LIKE"
     const val LIKED_ACTION = "com.korenskoy.yandexmusic.LIKED"
+    const val TOGGLE_SHUFFLE_ACTION = "com.korenskoy.yandexmusic.TOGGLE_SHUFFLE"
+    const val EXTRA_SHUFFLE_ENABLED = "com.korenskoy.yandexmusic.SHUFFLE_ENABLED"
 
     /** Which buttons to show, left to right. Pure; unit-tested. */
     fun kindsFor(track: TrackDetailsDto?, liked: Boolean): List<Kind> = when {

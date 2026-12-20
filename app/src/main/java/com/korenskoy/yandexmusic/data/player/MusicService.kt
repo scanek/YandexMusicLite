@@ -298,13 +298,14 @@ class MusicService : MediaLibraryService() {
                 session: MediaSession,
                 controller: MediaSession.ControllerInfo
             ): MediaSession.ConnectionResult {
-                if (controller.isTrusted || controller.packageName == packageName || controller.packageName in CAR_HOSTS) {
+                if (controller.isTrusted || controller.packageName == packageName || isTrustedCarHost(controller.packageName)) {
                     // Everything, plus the heart and "Не нравится" of the notification and the car, and the radio
                     // widget's station (it starts one with the app closed, so it cannot go through the queue)
                     val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                         .add(SessionButtons.LIKE)
                         .add(SessionButtons.LIKED)
                         .add(SessionButtons.DISLIKE)
+                        .add(SessionButtons.TOGGLE_SHUFFLE)
                         .add(StationPlaybackCommands.PLAY_STATION)
                         .build()
                     return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
@@ -408,6 +409,13 @@ class MusicService : MediaLibraryService() {
                     // The heart, liked or not: the same as the app's heart
                     SessionButtons.isHeart(action) -> reactions.toggleLike(track)
                     action == SessionButtons.DISLIKE.customAction -> reactions.dislike(track)
+                    action == SessionButtons.TOGGLE_SHUFFLE_ACTION -> {
+                        val supports = PlaybackQueue.supportsRepeatAndShuffle(
+                            playbackController.currentSource.value,
+                            track.isRadio
+                        )
+                        if (supports) playbackController.toggleShuffle()
+                    }
                     else -> return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
                 }
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -444,6 +452,7 @@ class MusicService : MediaLibraryService() {
             mediaLibrarySession = session
             addSession(session)
             showReactionButtons(session)
+            syncSessionExtras(session)
         } else {
             mediaLibrarySession?.player = forwardingPlayer
         }
@@ -457,6 +466,25 @@ class MusicService : MediaLibraryService() {
             }
                 .distinctUntilChanged()
                 .collect { session.setMediaButtonPreferences(it) }
+        }
+    }
+
+    /** Keeps shuffle state in session extras so car launchers (e.g. GD Cockpit) can show and sync it. */
+    private fun syncSessionExtras(session: MediaSession) {
+        serviceScope.launch {
+            combine(
+                playbackController.shuffled,
+                playbackController.currentTrack,
+                playbackController.currentSource
+            ) { shuffled, track, source ->
+                shuffled && PlaybackQueue.supportsRepeatAndShuffle(source, track?.isRadio == true)
+            }
+                .distinctUntilChanged()
+                .collect { shuffleEnabled ->
+                    session.setSessionExtras(
+                        Bundle().apply { putBoolean(SessionButtons.EXTRA_SHUFFLE_ENABLED, shuffleEnabled) }
+                    )
+                }
         }
     }
 
@@ -726,8 +754,15 @@ class MusicService : MediaLibraryService() {
     companion object {
         const val PLAYBACK_CHANNEL_ID = "yandex_music_lite_playback_channel"
 
-        /** Android Auto and the Automotive OS media center: allowed to browse and pick what to play. */
-        private val CAR_HOSTS = setOf("com.google.android.projection.gearhead", "com.android.car.media")
+        /** Android Auto, Automotive OS and GD Cockpit launcher: allowed to browse and pick what to play. */
+        private val CAR_HOSTS = setOf(
+            "com.google.android.projection.gearhead",
+            "com.android.car.media",
+            "ru.gdprojects.cockpit"
+        )
+
+        internal fun isTrustedCarHost(packageName: String?): Boolean =
+            packageName != null && packageName in CAR_HOSTS
 
         /** When to look who took the sound: at once it may not play yet; a navigator speaks within seconds. */
         private val SOUND_TAKER_WAITS_MS = longArrayOf(700L, 2_000L, 4_000L)
