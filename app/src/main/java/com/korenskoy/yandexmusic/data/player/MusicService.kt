@@ -299,40 +299,7 @@ class MusicService : MediaLibraryService() {
             override fun onConnect(
                 session: MediaSession,
                 controller: MediaSession.ControllerInfo
-            ): MediaSession.ConnectionResult {
-                if (controller.isTrusted || controller.packageName == packageName || isTrustedCarHost(controller.packageName)) {
-                    // Everything, plus the heart and "Не нравится" of the notification and the car, and the radio
-                    // widget's station (it starts one with the app closed, so it cannot go through the queue)
-                    val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
-                        .add(SessionButtons.LIKE)
-                        .add(SessionButtons.LIKED)
-                        .add(SessionButtons.DISLIKE)
-                        .add(SessionButtons.TOGGLE_SHUFFLE)
-                        .add(StationPlaybackCommands.PLAY_STATION)
-                        .build()
-                    return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
-                        .setAvailableSessionCommands(commands)
-                        .build()
-                }
-                val transportOnly = Player.Commands.Builder()
-                    .addAll(
-                        Player.COMMAND_PREPARE,
-                        Player.COMMAND_PLAY_PAUSE,
-                        Player.COMMAND_SEEK_TO_NEXT,
-                        Player.COMMAND_SEEK_TO_PREVIOUS,
-                        Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
-                        Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
-                        Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
-                        Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
-                        Player.COMMAND_GET_METADATA,
-                        Player.COMMAND_GET_TIMELINE
-                    )
-                    .build()
-                return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
-                    .setAvailablePlayerCommands(transportOnly)
-                    .setAvailableSessionCommands(SessionCommands.EMPTY)
-                    .build()
-            }
+            ): MediaSession.ConnectionResult = connectionResult(session, controller, packageName)
 
             override fun onGetLibraryRoot(
                 session: MediaLibrarySession,
@@ -645,7 +612,11 @@ class MusicService : MediaLibraryService() {
     private fun startPendingOrPlay() {
         val start = pendingStart
         pendingStart = null
-        if (start != null) start() else playbackController.play()
+        if (start != null) {
+            start()
+        } else if (!playbackController.isStarting.value && !playerRepository.isPlaying.value) {
+            playbackController.play()
+        }
     }
 
     /**
@@ -780,6 +751,51 @@ class MusicService : MediaLibraryService() {
 
         internal fun isTrustedCarHost(packageName: String?): Boolean =
             packageName != null && packageName in CAR_HOSTS
+
+        /**
+         * Grants trusted car hosts full library/player commands explicitly because Media3's
+         * AcceptedResultBuilder defaults to DEFAULT_UNTRUSTED_PLAYER_COMMANDS (lacking COMMAND_SET_MEDIA_ITEM)
+         * whenever ControllerInfo.isTrusted is false (e.g. direct MediaBrowser connections).
+         */
+        internal fun connectionResult(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            selfPackage: String
+        ): MediaSession.ConnectionResult {
+            if (controller.isTrusted || controller.packageName == selfPackage || isTrustedCarHost(controller.packageName)) {
+                // Everything, plus the heart and "Не нравится" of the notification and the car, and the radio
+                // widget's station (it starts one with the app closed, so it cannot go through the queue)
+                val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                    .add(SessionButtons.LIKE)
+                    .add(SessionButtons.LIKED)
+                    .add(SessionButtons.DISLIKE)
+                    .add(SessionButtons.TOGGLE_SHUFFLE)
+                    .add(StationPlaybackCommands.PLAY_STATION)
+                    .build()
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                    .setAvailableSessionCommands(commands)
+                    .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
+                    .build()
+            }
+            val transportOnly = Player.Commands.Builder()
+                .addAll(
+                    Player.COMMAND_PREPARE,
+                    Player.COMMAND_PLAY_PAUSE,
+                    Player.COMMAND_SEEK_TO_NEXT,
+                    Player.COMMAND_SEEK_TO_PREVIOUS,
+                    Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                    Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                    Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+                    Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+                    Player.COMMAND_GET_METADATA,
+                    Player.COMMAND_GET_TIMELINE
+                )
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                .setAvailablePlayerCommands(transportOnly)
+                .setAvailableSessionCommands(SessionCommands.EMPTY)
+                .build()
+        }
 
         /** When to look who took the sound: at once it may not play yet; a navigator speaks within seconds. */
         private val SOUND_TAKER_WAITS_MS = longArrayOf(700L, 2_000L, 4_000L)
