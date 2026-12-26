@@ -1,19 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-   Auto Backup rules for Android 11 and lower (API 31+ uses data_extraction_rules.xml).
-   Auth tokens are encrypted with an Android Keystore key that is never backed up, so a restored
-   copy could not be decrypted on a new device: exclude them, together with downloaded tracks.
--->
 <full-backup-content>
-    <exclude domain="sharedpref" path="auth_secure.xml" />
-    <exclude domain="sharedpref" path="auth_prefs.xml" />
-    <exclude domain="sharedpref" path="auth_prefs_fallback.xml" />
-    <exclude domain="sharedpref" path="__androidx_security_crypto_encrypted_prefs__.xml" />
-    <exclude domain="file" path="tracks/" />
-    <exclude domain="sharedpref" path="card_storage.xml" />
-    <exclude domain="file" path="offline_collections.json" />
-    <!-- Added folders: their access stays with this device -->
-    <exclude domain="sharedpref" path="local_music.xml" />
-    <exclude domain="file" path="local_folder_tags.json" />
-    <exclude domain="file" path="playback_state.json" />
+    <!-- Only portable settings. Per-profile files and temporary copies stay on this device. -->
+    <include domain="file" path="datastore/settings.preferences_pb" />
+    <include domain="file" path="datastore/radio_settings.preferences_pb" />
+    <include domain="sharedpref" path="voice.xml" />
 </full-backup-content>

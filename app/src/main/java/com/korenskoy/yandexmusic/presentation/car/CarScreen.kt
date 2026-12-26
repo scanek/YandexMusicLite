@@ -107,6 +107,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1245,6 +1250,7 @@ private fun DriverPanel(
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                key(rememberCarPlaybackEpoch()) {
                 AnimatedContent(
                     targetState = track,
                     contentKey = { it?.let { item -> "${item.idString}|${item.artists.firstOrNull()?.name.orEmpty()}" } },
@@ -1276,6 +1282,7 @@ private fun DriverPanel(
                             if (aiMark != null) AiChip(Modifier.padding(start = u(12f)), fontSize = u.sp(15f), height = u(28f), horizontal = u(10f))
                         }
                     }
+                }
                 }
                 if (onShare != null || onAddToPlaylist != null || showRepeatAndShuffle) {
                     Spacer(Modifier.width(u(14f)))
@@ -1890,23 +1897,25 @@ private fun CarCover(u: Scale, track: TrackDetailsDto?, modifier: Modifier) {
             .clip(shape)
             .background(Brush.linearGradient(listOf(tint.primary, tint.secondary)))
     ) {
-        AnimatedContent(
-            targetState = track?.coverUri,
-            transitionSpec = { fadeIn(HiFiMotion.large()) togetherWith fadeOut(HiFiMotion.large()) },
-            label = "car_cover"
-        ) { uri ->
-            if (track?.isRadio == true) {
-                CarRadioCover(u = u, coverUri = uri, title = track.title)
-            } else {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .cover(uri, CoverSize.Large)
-                        .crossfade(true)
-                        .build(),
-                    contentDescription = track?.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+        key(rememberCarPlaybackEpoch()) {
+            AnimatedContent(
+                targetState = track?.coverUri,
+                transitionSpec = { fadeIn(HiFiMotion.large()) togetherWith fadeOut(HiFiMotion.large()) },
+                label = "car_cover"
+            ) { uri ->
+                if (track?.isRadio == true) {
+                    CarRadioCover(u = u, coverUri = uri, title = track.title)
+                } else {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .cover(uri, CoverSize.Large)
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = track?.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
         }
         // Gloss
@@ -1956,3 +1965,24 @@ internal val LocalCoverWords = compositionLocalOf { CoverWords(null) {} }
 
 /** Standing, a screen at least this wide (in the car's design units) keeps the icons on a row of three pills and more. */
 private const val WIDE_STANDING_ROW = 820f
+
+// A stopped dashboard may have missed several tracks. Start its animations at the
+// current item on return, keeping the queue, dialogs and ordinary live transitions.
+@Composable
+private fun rememberCarPlaybackEpoch(): Int {
+    val owner = LocalLifecycleOwner.current
+    var epoch by remember(owner) { mutableIntStateOf(0) }
+    DisposableEffect(owner) {
+        var stopped = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) stopped = true
+            if (event == Lifecycle.Event.ON_START && stopped) {
+                stopped = false
+                epoch++
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    return epoch
+}

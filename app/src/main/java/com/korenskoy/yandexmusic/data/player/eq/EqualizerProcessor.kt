@@ -4,6 +4,12 @@ import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -15,11 +21,28 @@ import java.nio.ByteOrder
  * Takes 16-bit and float PCM (what the sink hands to added processors); anything else passes untouched.
  */
 @UnstableApi
-class EqualizerProcessor(
+class EqualizerProcessor internal constructor(
     private val settings: () -> EqSettings,
     /** Called with every buffer on its way to the output: the journal sees an output that stopped taking sound. */
-    private val onFed: (() -> Unit)? = null
+    private val onFed: (() -> Unit)?,
+    dispatcher: CoroutineDispatcher
 ) : BaseAudioProcessor() {
+    constructor(settings: () -> EqSettings, onFed: (() -> Unit)? = null) :
+        this(settings, onFed, Dispatchers.Default)
+
+    private data class PreparedChain(val settings: EqSettings, val sampleRate: Int, val chain: EqChain?)
+
+    // A cancelled CPU-bound solve may finish late. It can only publish to its own request.
+    private class Pending(val settings: EqSettings, val sampleRate: Int) {
+        @Volatile
+        var result: PreparedChain? = null
+    }
+
+    private val computeScope = CoroutineScope(SupervisorJob() + dispatcher)
+    private var cachedChain: PreparedChain? = null
+    private var pending: Pending? = null
+    private var computeJob: Job? = null
+
     private var runner: EqRunner? = null
     private var shown: EqSettings? = null
     private var samples = FloatArray(0)
@@ -38,11 +61,35 @@ class EqualizerProcessor(
         val fresh = runner == null
         val run = runner ?: EqRunner(format.channelCount).also { runner = it }
         val now = settings()
-        if (now !== shown) {
-            shown = now
-            run.use(if (now.isFlat) null else EqChain.of(now, format.sampleRate), now.enabled && !now.isFlat)
-            // A new start (a track, a seek): the setting as it is, no fade in
-            if (fresh) run.reset()
+        val sr = format.sampleRate
+        val request = pending
+        if (now == shown) {
+            if (request != null) cancelPending()
+        } else {
+            val cached = cachedChain
+            val prepared = when {
+                cached != null && cached.sampleRate == sr && cached.settings == now -> cached
+                now.isFlat -> PreparedChain(now, sr, null)
+                // Apply the very first frame after configure/flush with the correct coefficients.
+                fresh -> PreparedChain(now, sr, EqChain.of(now, sr))
+                request != null && request.sampleRate == sr && request.settings == now -> request.result
+                else -> {
+                    cancelPending()
+                    val next = Pending(now, sr)
+                    pending = next
+                    computeJob = computeScope.launch {
+                        next.result = PreparedChain(now, sr, EqChain.of(now, sr))
+                    }
+                    null
+                }
+            }
+            if (prepared != null) {
+                cancelPending()
+                cachedChain = prepared
+                shown = now
+                run.use(prepared.chain, now.enabled && prepared.chain != null)
+                if (fresh) run.reset()
+            }
         }
         val output = replaceOutputBuffer(remaining)
         if (run.idle) {
@@ -76,13 +123,22 @@ class EqualizerProcessor(
         output.limit(remaining)
     }
 
-    // A seek or a new format: the filters start clean (and with the channels of the new format)
+    private fun cancelPending() {
+        pending = null
+        computeJob?.cancel()
+        computeJob = null
+    }
+
+    // A seek or a new format: reset filter delay lines, keeping cached EqChain across flushes.
     override fun onFlush() {
+        cancelPending()
         runner = null
         shown = null
     }
 
     override fun onReset() {
+        cancelPending()
+        cachedChain = null
         runner = null
         shown = null
         samples = FloatArray(0)
