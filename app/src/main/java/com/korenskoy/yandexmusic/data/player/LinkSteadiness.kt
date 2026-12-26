@@ -66,6 +66,7 @@ internal class LinkSteadiness(private val now: () -> Long) {
         stallSince = null
         lastStallAt = null
         uneven = false
+        unevenByLastStop = false
     }
 
     private fun becomeUnevenIf(condition: Boolean): Boolean {

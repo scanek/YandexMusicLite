@@ -37,9 +37,14 @@ class FocusPolicy(private val actions: Actions) {
     var lostForAWhile = false
         private set
 
+    private var focusRegisteredInSystem = false
+
+    @Synchronized
     fun onFocusChange(change: Int) {
         when (change) {
             AudioManager.AUDIOFOCUS_LOSS -> {
+                // System already revoked our focus on permanent loss; clear state cleanly.
+                focusRegisteredInSystem = false
                 hasFocus = false
                 lostForAWhile = false
                 resumeOnGain = false
@@ -47,6 +52,8 @@ class FocusPolicy(private val actions: Actions) {
                 if (actions.wantsToPlay()) actions.pause(StopCause.FOCUS_LOST)
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                // Ignore stale transient loss callbacks queued before we held focus.
+                if (!focusRegisteredInSystem && !hasFocus) return
                 hasFocus = false
                 lostForAWhile = true
                 // Already waiting to come back (a second loss in a row) stays waiting
@@ -57,6 +64,7 @@ class FocusPolicy(private val actions: Actions) {
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> actions.duck(true)
             AudioManager.AUDIOFOCUS_GAIN -> {
+                focusRegisteredInSystem = true
                 hasFocus = true
                 lostForAWhile = false
                 actions.duck(false)
@@ -72,6 +80,7 @@ class FocusPolicy(private val actions: Actions) {
     }
 
     /** The music started or stopped wanting to play. */
+    @Synchronized
     fun onWantsToPlay(playing: Boolean) {
         if (!playing) {
             // Waiting for the sound to come back: holding the place in line is what brings it back
@@ -81,12 +90,15 @@ class FocusPolicy(private val actions: Actions) {
         if (hasFocus) return
         when (actions.request()) {
             AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> {
+                focusRegisteredInSystem = true
                 hasFocus = true
                 lostForAWhile = false
-                // Playing already: nothing to bring back later
+                // Playing already: nothing to bring back later; also clear any stuck duck after sleep
                 resumeOnGain = false
+                actions.duck(false)
             }
             AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
+                focusRegisteredInSystem = true
                 resumeOnGain = true
                 actions.pause(StopCause.FOCUS_DENIED)
             }
@@ -95,16 +107,22 @@ class FocusPolicy(private val actions: Actions) {
                 if (lostForAWhile) resumeOnGain = true
                 actions.pause(StopCause.FOCUS_DENIED)
             }
-            else -> hasFocus = true // no AudioManager: nothing to share with
+            else -> {
+                focusRegisteredInSystem = true
+                hasFocus = true // no AudioManager: nothing to share with
+            }
         }
     }
 
     /** The listener paused: the end of a call does not bring the music back. */
+    @Synchronized
     fun onListenerPause() {
         resumeOnGain = false
     }
 
+    @Synchronized
     fun abandon() {
+        focusRegisteredInSystem = false
         hasFocus = false
         lostForAWhile = false
         actions.abandon()

@@ -306,6 +306,13 @@ class LibraryRepository @Inject constructor(
     /** Charts for the search screen. Loaded once per app session unless [force]d (pull to refresh). */
     suspend fun refreshCharts(force: Boolean = false) {
         if (chartsLoadedThisSession && !force) return
+        if (!force && (_topChart.value.isNotEmpty() || _weeklyHits.value.isNotEmpty())) {
+            val updatedAt = cacheManager.loadChartsUpdatedAt()
+            if (updatedAt != null && System.currentTimeMillis() - updatedAt in 0L..CHARTS_TTL_MS) {
+                chartsLoadedThisSession = true
+                return
+            }
+        }
         val running = likesMutex.withLock {
             chartsLoad?.takeIf { it.isActive } ?: scope.async { doRefreshCharts() }.also { chartsLoad = it }
         }
@@ -336,7 +343,9 @@ class LibraryRepository @Inject constructor(
         }
         hitsPage = 1
         trendsPage = 1
-        chartsLoadedThisSession = hits.isNotEmpty() || trends.isNotEmpty() || chart.isNotEmpty()
+        val hasCharts = hits.isNotEmpty() || trends.isNotEmpty() || chart.isNotEmpty()
+        if (hasCharts) cacheManager.saveChartsUpdatedAt(System.currentTimeMillis())
+        chartsLoadedThisSession = hasCharts
     }
 
     private suspend fun fetchTopChart(): List<TrackDetailsDto> = runCatching {
@@ -415,6 +424,7 @@ class LibraryRepository @Inject constructor(
 
     private companion object {
         const val TAG = "LibraryRepository"
+        private const val CHARTS_TTL_MS = 6L * 3_600_000L
         const val METADATA_CHUNK = 100
         val HITS_QUERIES = listOf("чарт", "топ 100", "главные хиты", "суперхиты")
         val TRENDS_QUERIES = listOf("новинки", "в тренде", "горячие новинки", "премьеры")

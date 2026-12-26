@@ -8,6 +8,9 @@ import com.korenskoy.yandexmusic.data.download.UsbStorage
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.DisposableHandle
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
 import com.korenskoy.yandexmusic.data.download.CardStorage
@@ -212,10 +215,15 @@ class TrackDownloadManager @Inject constructor(
         } else null
         val cleanUrl = if (encrawKey != null) url.substringBefore("#encraw_key=") else url
 
+        var cancelHandle: DisposableHandle? = null
         try {
             val request = Request.Builder().url(cleanUrl).build()
+            val call = okHttpClient.newCall(request)
+            cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+                if (cause != null) call.cancel()
+            }
             if (toUsb && key != null) {
-                val written = okHttpClient.newCall(request).execute().use { response ->
+                val written = call.execute().use { response ->
                     if (!response.isSuccessful) return@use false
                     val rawStream = response.body.byteStream()
                     val inputStream = if (encrawKey != null) EncrawDecryptor.wrapInputStream(rawStream, encrawKey) else rawStream
@@ -235,7 +243,7 @@ class TrackDownloadManager @Inject constructor(
                 return@withContext true
             }
 
-            val isSuccess = okHttpClient.newCall(request).execute().use { response ->
+            val isSuccess = call.execute().use { response ->
                 if (!response.isSuccessful) return@use false
                 val body = response.body
 
@@ -279,6 +287,8 @@ class TrackDownloadManager @Inject constructor(
             tempFile.delete()
             _lastError.value = e.message
             return@withContext false
+        } finally {
+            cancelHandle?.dispose()
         }
     }
 
