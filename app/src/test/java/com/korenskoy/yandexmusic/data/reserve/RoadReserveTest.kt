@@ -160,6 +160,51 @@ class RoadReserveTest {
     }
 
     @Test
+    fun loweringLimitStrictlyTrimsEvenProtectedTracks() = runBlocking {
+        val reserve = RoadReserve(app, client(body = "1234567890"), json)
+        reserve.clear()
+        reserve.store(track("1"), stream) { false }
+        delay(5)
+        reserve.store(track("2"), stream) { false }
+        delay(5)
+        reserve.store(track("3"), stream) { false }
+
+        reserve.trimTo(limitBytes = 10L, keep = setOf("1", "2", "3"))
+
+        assertEquals(10L, reserve.usedBytes.value)
+        assertFalse(reserve.has("1"))
+        assertFalse(reserve.has("2"))
+        assertTrue(reserve.has("3"))
+    }
+
+    @Test
+    fun loadDeletesOrphanTempFilesEvenForIndexedTracks() = runBlocking {
+        val reserve = RoadReserve(app, client(), json)
+        reserve.clear()
+        reserve.store(track("1"), stream) { false }
+        val staleTemp = File(reserve.fileOf("1")!!.parentFile, "1.tmp").apply { writeText("partial") }
+        assertTrue(staleTemp.exists())
+
+        val reloaded = RoadReserve(app, client(), json)
+        withTimeout(5_000) { while (!reloaded.has("1")) delay(10) }
+
+        assertFalse("Orphan .tmp file must be removed on load", staleTemp.exists())
+        assertTrue(reloaded.has("1"))
+    }
+
+    @Test
+    fun oversizedStreamIsRejectedBeforeSaving() = runBlocking {
+        val reserve = RoadReserve(app, client(body = "0123456789abcdef"), json)
+        reserve.clear()
+
+        val saved = reserve.store(track("big"), stream, canAcceptSize = { it <= 4L }) { false }
+
+        assertFalse(saved)
+        assertFalse(reserve.has("big"))
+        assertEquals(0L, reserve.usedBytes.value)
+    }
+
+    @Test
     fun noDriveThereKeepsItInMemory() = runBlocking {
         val reserve = RoadReserve(app, client(), json, MutableStateFlow(true)) { null }
         reserve.clear()

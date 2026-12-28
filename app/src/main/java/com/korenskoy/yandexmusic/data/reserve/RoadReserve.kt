@@ -18,6 +18,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.DisposableHandle
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -70,6 +73,30 @@ object ReservePolicy {
             excess -= entry.sizeBytes
         }
         return if (excess > 0) null else evicted
+    }
+
+    /**
+     * Evicts entries until total size fits within [limitBytes]: removes non-[keep] tracks first
+     * (oldest played, then oldest unplayed), and if still over [limitBytes] trims [keep] entries too
+     * so lowering the cache limit takes effect immediately.
+     */
+    fun toTrimStrict(entries: Collection<ReserveEntry>, limitBytes: Long, keep: Set<String>): List<String> {
+        var excess = entries.sumOf { it.sizeBytes } - limitBytes
+        if (excess <= 0) return emptyList()
+        val evicted = mutableListOf<String>()
+        val order = entries.sortedWith(
+            compareBy(
+                { it.id in keep },
+                { it.playedAtMs == null },
+                { it.playedAtMs ?: it.addedAtMs }
+            )
+        )
+        for (entry in order) {
+            if (excess <= 0) break
+            evicted += entry.id
+            excess -= entry.sizeBytes
+        }
+        return evicted
     }
 
     /** The reserve in the order to play it with no signal: what has not been heard first, then the longest ago. */
@@ -129,6 +156,8 @@ class RoadReserve(
     private val loaded = CompletableDeferred<Unit>()
     @Volatile
     private var lastWanted = false
+    @Volatile
+    private var generation = 0L
 
     init {
         scope.launch {
@@ -148,6 +177,7 @@ class RoadReserve(
                 mutex.withLock {
                     val next = placeFor(wanted)
                     if (next.dir == place.dir) return@withLock
+                    generation++
                     runCatching { place.dir.listFiles()?.forEach { it.delete() } }
                     // Update entries/usedBytes before flipping volatile `place` so `onDrive` observers never see stale entries
                     load(next)
@@ -178,6 +208,9 @@ class RoadReserve(
     val onDrive: Boolean get() = place.key != null
 
     fun has(trackId: String): Boolean = trackId in _entries.value
+
+    fun canFit(limitBytes: Long, incomingBytes: Long, keep: Set<String>): Boolean =
+        ReservePolicy.toEvict(_entries.value.values, limitBytes, incomingBytes, keep) != null
 
     fun evictInMemory(trackId: String) {
         val current = _entries.value
@@ -211,37 +244,26 @@ class RoadReserve(
     }
 
     /** Saves [track] from [stream]; while [yieldTo] says so, the download steps back for the playing stream. */
-    suspend fun store(track: TrackDetailsDto, stream: ResolvedStream, yieldTo: () -> Boolean): Boolean = withContext(Dispatchers.IO) {
+    suspend fun store(
+        track: TrackDetailsDto,
+        stream: ResolvedStream,
+        canAcceptSize: (Long) -> Boolean = { true },
+        yieldTo: () -> Boolean
+    ): Boolean = withContext(Dispatchers.IO) {
         val id = track.idString
         loaded.await()
         val target = place
+        val startGeneration = generation
         val temp = File(target.dir, "$id.tmp")
         target.dir.mkdirs()
+        var cancelHandle: DisposableHandle? = null
         try {
-            val saved = okHttpClient.newCall(Request.Builder().url(stream.url).build()).execute().use { response ->
-                if (!response.isSuccessful) return@use false
-                response.body.byteStream().use { input ->
-                    // On a drive the track lands encrypted, as the downloads there
-                    val file = FileOutputStream(temp)
-                    (target.key?.let { CardStorage.encrypting(it, file) } ?: file).use { output ->
-                        val buffer = ByteArray(BUFFER_BYTES)
-                        while (true) {
-                            ensureActive()
-                            while (yieldTo()) delay(YIELD_POLL_MS)
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            output.write(buffer, 0, read)
-                        }
-                    }
-                }
-                true
+            val call = okHttpClient.newCall(Request.Builder().url(stream.url).build())
+            cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+                if (cause != null) call.cancel()
             }
-            if (!saved) {
-                temp.delete()
-                return@withContext false
-            }
-            if (target !== place) {
-                // The place changed while it downloaded
+            val saved = downloadToTemp(call, temp, target.key, canAcceptSize, yieldTo)
+            if (!saved || target !== place || startGeneration != generation) {
                 temp.delete()
                 return@withContext false
             }
@@ -253,6 +275,50 @@ class RoadReserve(
             Log.w(TAG, "Could not save $id", e)
             temp.delete()
             false
+        } finally {
+            cancelHandle?.dispose()
+        }
+    }
+
+    private suspend fun downloadToTemp(
+        call: okhttp3.Call,
+        temp: File,
+        key: ByteArray?,
+        canAcceptSize: (Long) -> Boolean,
+        yieldTo: () -> Boolean
+    ): Boolean = call.execute().use { response ->
+        if (!response.isSuccessful) return@use false
+        val expectedLength = response.body.contentLength()
+        if (expectedLength > 0L && !canAcceptSize(expectedLength)) return@use false
+        response.body.byteStream().use { input ->
+            // On a drive the track lands encrypted, as the downloads there
+            val file = FileOutputStream(temp)
+            (key?.let { CardStorage.encrypting(it, file) } ?: file).use { output ->
+                copyWithBudget(input, output, canAcceptSize, yieldTo)
+            }
+        }
+    }
+
+    private suspend fun copyWithBudget(
+        input: java.io.InputStream,
+        output: java.io.OutputStream,
+        canAcceptSize: (Long) -> Boolean,
+        yieldTo: () -> Boolean
+    ): Boolean {
+        val buffer = ByteArray(BUFFER_BYTES)
+        var totalRead = 0L
+        var nextCheckAt = SIZE_CHECK_STEP_BYTES
+        while (true) {
+            kotlin.coroutines.coroutineContext.ensureActive()
+            while (yieldTo()) delay(YIELD_POLL_MS)
+            val read = input.read(buffer)
+            if (read < 0) return true
+            totalRead += read
+            if (totalRead >= nextCheckAt) {
+                if (!canAcceptSize(totalRead)) return false
+                nextCheckAt = totalRead + SIZE_CHECK_STEP_BYTES
+            }
+            output.write(buffer, 0, read)
         }
     }
 
@@ -294,9 +360,19 @@ class RoadReserve(
         mutex.withLock { removeLocked(listOf(trackId)) }
     }
 
+    /** Strictly trims the reserve down to [limitBytes], protecting [keep] first but never staying over budget. */
+    suspend fun trimTo(limitBytes: Long, keep: Set<String>) = withContext(Dispatchers.IO) {
+        loaded.await()
+        mutex.withLock {
+            val evict = ReservePolicy.toTrimStrict(_entries.value.values, limitBytes.coerceAtLeast(0L), keep)
+            removeLocked(evict)
+        }
+    }
+
     suspend fun clear() = withContext(Dispatchers.IO) {
         loaded.await()
         mutex.withLock {
+            generation++
             dir.listFiles()?.forEach { it.delete() }
             publish(emptyMap())
         }
@@ -322,8 +398,9 @@ class RoadReserve(
         val targetIndex = File(target.dir, "index.json")
         val saved = runCatching { json.decodeFromString<List<ReserveEntry>>(targetIndex.readText()) }.getOrDefault(emptyList())
         val present = saved.filter { fileFor(it.id, target).isFile }.associateBy { it.id }
-        // Temp files of a download that did not finish, and files the index lost track of
-        target.dir.listFiles()?.filter { it != targetIndex && it.nameWithoutExtension !in present }?.forEach { it.delete() }
+        // Temp files of a download that did not finish (even for tracks in the index), and files the index lost track of
+        val audioExt = if (target.key != null) CardStorage.EXTENSION else "audio"
+        target.dir.listFiles()?.filter { it != targetIndex && (it.extension != audioExt || it.nameWithoutExtension !in present) }?.forEach { it.delete() }
         _entries.value = present
         _usedBytes.value = present.values.sumOf { it.sizeBytes }
     }
@@ -358,5 +435,6 @@ class RoadReserve(
         const val TAG = "RoadReserve"
         const val BUFFER_BYTES = 16 * 1024
         const val YIELD_POLL_MS = 500L
+        const val SIZE_CHECK_STEP_BYTES = 512L * 1024L
     }
 }

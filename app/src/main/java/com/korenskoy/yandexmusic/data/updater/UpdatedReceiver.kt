@@ -12,6 +12,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.korenskoy.yandexmusic.BuildConfig
 import com.korenskoy.yandexmusic.MainActivity
 import com.korenskoy.yandexmusic.R
+import com.korenskoy.yandexmusic.data.cache.AppCacheCleaner
 
 /**
  * The app has just been updated. Installed through a session, Android closes it and shows no «Открыть», as its
@@ -21,6 +22,8 @@ import com.korenskoy.yandexmusic.R
 class UpdatedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        val appContext = context.applicationContext
+        Thread { AppCacheCleaner.clearStaleUpdates(appContext) }.start()
         val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             try {

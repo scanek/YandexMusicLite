@@ -3,6 +3,7 @@ package com.korenskoy.yandexmusic.presentation.main
 import android.provider.Settings
 import com.korenskoy.yandexmusic.data.start.DeviceStartReceiver
 import com.korenskoy.yandexmusic.data.repository.LibraryRepository
+import com.korenskoy.yandexmusic.data.cache.AppCacheCleaner
 import com.korenskoy.yandexmusic.data.download.AutoDownloadBaseline
 import com.korenskoy.yandexmusic.presentation.main.components.EqualizerActions
 import com.korenskoy.yandexmusic.data.player.AppEqualizer
@@ -93,6 +94,7 @@ class SettingsViewModel @Inject constructor(
     /** Whether an equalizer is on the device; asked again each time the sound settings open. */
     private val equalizerFound = MutableStateFlow<SystemEqualizer.Target?>(null)
     private val censorRefreshing = MutableStateFlow(false)
+    private val otherCacheBytes = MutableStateFlow(0L)
     private data class SafeInsets(val left: Int = 0, val right: Int = 0, val top: Int = 0, val bottom: Int = 0)
     private data class Look(
         val startPage: StartPage,
@@ -126,7 +128,8 @@ class SettingsViewModel @Inject constructor(
         val cacheBytes: Long,
         val smooth: Boolean = true,
         val journal: PlaybackJournal.Snapshot = PlaybackJournal.Snapshot(),
-        val reserveOnDrive: Boolean = false
+        val reserveOnDrive: Boolean = false,
+        val otherCacheBytes: Long = 0L
     )
 
     private val censorUi: Flow<Triple<Boolean, Int, Boolean>> = combine(
@@ -189,9 +192,11 @@ class SettingsViewModel @Inject constructor(
         combine(settings.roadReserveMb, roadReserve.usedBytes, settings.autoDownloadLikedTracks, downloadManager.cacheSizeBytes) { mb, used, auto, cache ->
             Library(mb, used, auto, cache)
         },
-        combine(settings.smoothPlayback, settings.roadReserveOnDrive, ::Pair),
+        combine(settings.smoothPlayback, settings.roadReserveOnDrive, otherCacheBytes, ::Triple),
         journal.state
-    ) { lib, (smooth, onDrive), journalState -> lib.copy(smooth = smooth, journal = journalState, reserveOnDrive = onDrive) }
+    ) { lib, (smooth, onDrive, otherBytes), journalState ->
+        lib.copy(smooth = smooth, journal = journalState, reserveOnDrive = onDrive, otherCacheBytes = otherBytes)
+    }
 
     val state: StateFlow<SettingsUiState> = combine(sound, look, scale, library, storage.state) { s, l, sc, lib, card ->
         SettingsUiState(
@@ -208,6 +213,7 @@ class SettingsViewModel @Inject constructor(
             skipAi = s.ai,
             reserveMb = lib.reserveMb,
             reserveUsedBytes = lib.reserveUsed,
+            otherCacheBytes = lib.otherCacheBytes,
             reserveOnDrive = lib.reserveOnDrive,
             autoDownload = lib.autoDownload,
             cacheSizeBytes = lib.cacheBytes,
@@ -331,6 +337,13 @@ class SettingsViewModel @Inject constructor(
 
     init {
         refreshEqualizer()
+        refreshOtherCache()
+    }
+
+    private fun refreshOtherCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            otherCacheBytes.value = AppCacheCleaner.otherCacheBytes(context)
+        }
     }
     fun setStartMusic(value: StartMusic) = save { setStartMusic(value) }
     fun setBluetoothAutoplay(enabled: Boolean) = save { setBluetoothAutoplay(enabled) }
@@ -364,7 +377,11 @@ class SettingsViewModel @Inject constructor(
     /** The cache moves between the phone's memory and the drive: it fills afresh at the new place. */
     fun setReserveOnDrive(onDrive: Boolean) = save { setRoadReserveOnDrive(onDrive) }
     fun clearReserve() {
-        viewModelScope.launch { roadReserve.clear() }
+        viewModelScope.launch {
+            roadReserve.clear()
+            withContext(Dispatchers.IO) { AppCacheCleaner.clearOtherCaches(context) }
+            refreshOtherCache()
+        }
     }
 
     fun setAutoDownload(enabled: Boolean) {

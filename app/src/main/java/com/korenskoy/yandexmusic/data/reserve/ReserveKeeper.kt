@@ -36,9 +36,8 @@ internal class ReserveKeeper(
     fun start() {
         scope.launch {
             limitMb.distinctUntilChanged().collectLatest { mb ->
-                // A smaller limit applies at once, except to what is about to play
-                reserve.makeRoom(mb.toBytes(), 0L, keepFor(mb))
-                if (mb <= 0) reserve.clear()
+                // A smaller limit applies strictly at once; only the next few tracks are spared first
+                if (mb <= 0) reserve.clear() else reserve.trimTo(mb.toBytes(), protectedIds())
             }
         }
         scope.launch {
@@ -74,20 +73,28 @@ internal class ReserveKeeper(
             val minFree = if (reserve.onDrive) MIN_FREE_DRIVE_BYTES else MIN_FREE_BYTES
             val free = reserve.freeBytes()
             if ((free in 1L until minFree) ||
-                !reserve.makeRoom(limitBytes, ReservePolicy.AVERAGE_TRACK_BYTES, upcomingIds())
+                !reserve.makeRoom(limitBytes, ReservePolicy.AVERAGE_TRACK_BYTES, protectedIds())
             ) {
                 delay(IDLE_MS)
                 continue
             }
             val stream = resolveTrack?.invoke(track) ?: resolve(track.idString)
-            val stored = stream != null && reserve.store(track, stream, streamNeedsTheLine)
+            val stored = stream != null && reserve.store(
+                track = track,
+                stream = stream,
+                canAcceptSize = { expected -> reserve.canFit(limitBytes, expected, protectedIds()) },
+                yieldTo = streamNeedsTheLine
+            )
             if (stored) {
-                // A big track can run past the estimate; then it does not stay at the cost of what comes next
-                if (!reserve.makeRoom(limitBytes, 0L, upcomingIds())) {
+                // A big track can run past the estimate; enforce the budget strictly
+                val sizeAfter = reserve.entries.value[track.idString]?.sizeBytes ?: 0L
+                if (sizeAfter > limitBytes) {
                     reserve.remove(track.idString)
                     failed += track.idString
+                } else {
+                    reserve.trimTo(limitBytes, protectedIds())
                 }
-                onStored(track)
+                if (reserve.has(track.idString)) onStored(track)
                 delay(BETWEEN_TRACKS_MS)
             } else {
                 Log.w(TAG, "No copy of ${track.idString} this time")
@@ -103,9 +110,7 @@ internal class ReserveKeeper(
             !track.isRadio && id.isNotEmpty() && id !in failed && !reserve.has(id) && !isDownloaded(id)
         }
 
-    private fun upcomingIds(): Set<String> = upcoming().mapTo(mutableSetOf()) { it.idString }
-
-    private fun keepFor(mb: Int): Set<String> = if (mb > 0) upcomingIds() else emptySet()
+    private fun protectedIds(): Set<String> = upcoming().take(PROTECTED_UPCOMING).mapTo(mutableSetOf()) { it.idString }
 
     private fun Int.toBytes(): Long = this * 1024L * 1024L
 
@@ -117,5 +122,6 @@ internal class ReserveKeeper(
         const val AFTER_FAILURE_MS = 30_000L
         const val MIN_FREE_BYTES = 128L * 1024L * 1024L
         const val MIN_FREE_DRIVE_BYTES = 64L * 1024L * 1024L
+        const val PROTECTED_UPCOMING = 3
     }
 }

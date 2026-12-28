@@ -60,6 +60,7 @@ data class SettingsUiState(
     val skipAi: Boolean = false,
     val reserveMb: Int = 100,
     val reserveUsedBytes: Long = 0L,
+    val otherCacheBytes: Long = 0L,
     /** The cache is kept on the downloads' SD card or flash drive, encrypted. */
     val reserveOnDrive: Boolean = false,
     val autoDownload: Boolean = false,

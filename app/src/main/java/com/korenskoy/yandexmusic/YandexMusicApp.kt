@@ -38,7 +38,7 @@ class YandexMusicApp : Application(), Configuration.Provider, SingletonImageLoad
     lateinit var deviceWake: com.korenskoy.yandexmusic.data.start.DeviceWake
 
     /**
-     * Covers: a quarter of the app's memory for decoded images and 300 MB on disk, so covers seen once come
+     * Covers: a quarter of the app's memory for decoded images and 50 MB on disk, so covers seen once come
      * back without the network. The loader keeps its own HTTP client: the app's one adds the account token
      * to every request, and image hosts (radio logos come from third-party sites) must never get it.
      */
@@ -48,7 +48,7 @@ class YandexMusicApp : Application(), Configuration.Provider, SingletonImageLoad
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("covers").toOkioPath())
-                    .maxSizeBytes(300L * 1024 * 1024)
+                    .maxSizeBytes(COVERS_CACHE_MAX_BYTES)
                     .build()
             }
             .crossfade(COVER_CROSSFADE_MS)
@@ -76,4 +76,5 @@ class YandexMusicApp : Application(), Configuration.Provider, SingletonImageLoad
 }
 
 /** Covers fade in over this long when they arrive (a cover from memory shows at once). */
+private const val COVERS_CACHE_MAX_BYTES = 50L * 1024 * 1024
 private const val COVER_CROSSFADE_MS = 150

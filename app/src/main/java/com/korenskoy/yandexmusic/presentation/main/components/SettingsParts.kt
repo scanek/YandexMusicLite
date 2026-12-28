@@ -319,7 +319,7 @@ internal fun ReservePlaceRow(onDrive: Boolean, driveIsUsb: Boolean, driveThere: 
 
 /** The road reserve: its size, what that means in tracks and hours, how full it is. */
 @Composable
-internal fun RoadReserveRows(sizeMb: Int, onSizeChange: (Int) -> Unit, usedBytes: Long, onClear: () -> Unit) {
+internal fun RoadReserveRows(sizeMb: Int, onSizeChange: (Int) -> Unit, usedBytes: Long, onClear: () -> Unit, otherCacheBytes: Long = 0L) {
     val palette = HiFi.palette
     val sizes = SettingsRepository.ROAD_RESERVE_SIZES_MB
     val enabled = sizeMb > 0
@@ -365,8 +365,12 @@ internal fun RoadReserveRows(sizeMb: Int, onSizeChange: (Int) -> Unit, usedBytes
             Spacer(Modifier.height(6.dp))
             Text(stringResource(R.string.settings_reserve_used, formatSize(usedBytes), labels[sizes.indexOf(sizeMb).coerceAtLeast(0)]), color = palette.textSecondary, fontSize = 13.sp, lineHeight = 18.sp)
         }
+        if (otherCacheBytes > 0L) {
+            Spacer(Modifier.height(4.dp))
+            Text(stringResource(R.string.settings_other_cache_used, formatSize(otherCacheBytes)), color = palette.textTertiary, fontSize = 12.sp, lineHeight = 16.sp)
+        }
     }
-    if (enabled) {
+    if (enabled || otherCacheBytes > 0L || usedBytes > 0L) {
         SettingsRow(
             icon = Icons.Rounded.DeleteOutline,
             title = stringResource(R.string.settings_reserve_clear_title),
