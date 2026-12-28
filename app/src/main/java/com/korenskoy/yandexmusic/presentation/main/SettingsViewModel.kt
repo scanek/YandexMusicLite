@@ -340,7 +340,7 @@ class SettingsViewModel @Inject constructor(
         refreshOtherCache()
     }
 
-    private fun refreshOtherCache() {
+    fun refreshOtherCache() {
         viewModelScope.launch(Dispatchers.IO) {
             otherCacheBytes.value = AppCacheCleaner.otherCacheBytes(context)
         }

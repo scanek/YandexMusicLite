@@ -476,6 +476,7 @@ internal fun settingsHost(
             onOpenEqualizer = settingsVm::openEqualizer,
             equalizer = settingsVm.equalizerActions,
             onRefreshEqualizer = settingsVm::refreshEqualizer,
+            onRefreshOtherCache = settingsVm::refreshOtherCache,
             onSmoothPlaybackChange = settingsVm::setSmoothPlayback,
             onShareJournal = settingsVm::shareJournal,
             onClearJournal = settingsVm::clearJournal,

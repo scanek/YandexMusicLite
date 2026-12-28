@@ -593,7 +593,10 @@ private fun ColumnScope.PlaybackPage(state: SettingsUiState, actions: SettingsAc
         CrossfadeRow(state.crossfadeSeconds, actions.onCrossfadeChange)
         SwitchRow(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(R.string.settings_normalize), stringResource(R.string.settings_normalize_hint), state.normalizeVolume, actions.onNormalizeVolumeChange)
         // Always in its place, so it is never "gone": without an equalizer on the device it says so
-        LaunchedEffect(Unit) { actions.onRefreshEqualizer() }
+        LaunchedEffect(Unit) {
+            actions.onRefreshEqualizer()
+            actions.onRefreshOtherCache()
+        }
         // The app's own equalizer first, on every device; the device's own (when there is one) inside it, second
         val eq = state.appEqualizer
         SettingsRow(

@@ -111,6 +111,7 @@ data class SettingsActions(
     val equalizer: EqualizerActions = EqualizerActions(),
     /** The sound settings opened: look for an equalizer again. */
     val onRefreshEqualizer: () -> Unit = {},
+    val onRefreshOtherCache: () -> Unit = {},
     val onStartMusicChange: (StartMusic) -> Unit = {},
     val onBluetoothAutoplayChange: (Boolean) -> Unit = {},
     val onAutoStartChange: (Boolean) -> Unit = {},

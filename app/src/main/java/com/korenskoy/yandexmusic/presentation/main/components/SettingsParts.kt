@@ -365,10 +365,8 @@ internal fun RoadReserveRows(sizeMb: Int, onSizeChange: (Int) -> Unit, usedBytes
             Spacer(Modifier.height(6.dp))
             Text(stringResource(R.string.settings_reserve_used, formatSize(usedBytes), labels[sizes.indexOf(sizeMb).coerceAtLeast(0)]), color = palette.textSecondary, fontSize = 13.sp, lineHeight = 18.sp)
         }
-        if (otherCacheBytes > 0L) {
-            Spacer(Modifier.height(4.dp))
-            Text(stringResource(R.string.settings_other_cache_used, formatSize(otherCacheBytes)), color = palette.textTertiary, fontSize = 12.sp, lineHeight = 16.sp)
-        }
+        Spacer(Modifier.height(4.dp))
+        Text(stringResource(R.string.settings_other_cache_used, formatSize(otherCacheBytes)), color = palette.textTertiary, fontSize = 12.sp, lineHeight = 16.sp)
     }
     if (enabled || otherCacheBytes > 0L || usedBytes > 0L) {
         SettingsRow(
