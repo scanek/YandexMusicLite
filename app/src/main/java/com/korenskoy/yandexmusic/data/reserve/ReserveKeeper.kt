@@ -70,9 +70,9 @@ internal class ReserveKeeper(
             val limitBytes = effectiveReserveLimit(limitMb)
             val track = nextTrack(failed)
             if (track == null) {
-                if (!askedForMore && reserve.usedBytes.value + ReservePolicy.AVERAGE_TRACK_BYTES <= limitBytes) {
+                if (tryFetchMoreIfIdle(limitBytes, askedForMore)) {
                     askedForMore = true
-                    if (runCatching { fetchMore() }.getOrDefault(false)) continue
+                    continue
                 }
                 delay(IDLE_MS)
                 askedForMore = false
@@ -102,6 +102,11 @@ internal class ReserveKeeper(
                 delay(AFTER_FAILURE_MS)
             }
         }
+    }
+
+    private suspend fun tryFetchMoreIfIdle(limitBytes: Long, askedForMore: Boolean): Boolean {
+        if (askedForMore || reserve.usedBytes.value + ReservePolicy.AVERAGE_TRACK_BYTES > limitBytes) return false
+        return runCatching { fetchMore() }.getOrDefault(false)
     }
 
     private fun nextTrack(failed: Set<String>): TrackDetailsDto? =
