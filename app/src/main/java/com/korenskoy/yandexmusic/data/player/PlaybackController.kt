@@ -33,6 +33,8 @@ import android.content.Context
 import android.util.Log
 import android.widget.Toast
 import com.korenskoy.yandexmusic.BuildConfig
+import com.korenskoy.yandexmusic.data.cache.AppCacheCleaner
+import com.korenskoy.yandexmusic.data.cache.CacheBudget
 import com.korenskoy.yandexmusic.data.cache.PlaybackSnapshot
 import com.korenskoy.yandexmusic.data.cache.PlaybackStateStore
 import com.korenskoy.yandexmusic.data.cache.PlaylistCacheManager
@@ -360,7 +362,14 @@ class PlaybackController @Inject constructor(
         isDownloaded = preloadManager::hasPlayableCopy,
         fetchMore = { wave.fetchMoreAwait() },
         onStored = { prefetchCovers(context, listOf(it), listOf(CoverSize.Small, CoverSize.Medium, CoverSize.Large)) },
-        resolveTrack = { track -> preloadManager.resolveOrdinaryStream(track.idString, track) }
+        resolveTrack = { track -> preloadManager.resolveOrdinaryStream(track.idString, track) },
+        otherCacheBytes = { withContext(Dispatchers.IO) { AppCacheCleaner.otherCacheBytes(context) } },
+        onLimitChanged = { mb ->
+            withContext(Dispatchers.IO) {
+                AppCacheCleaner.saveLimitMb(context, mb)
+                AppCacheCleaner.trimAuxiliaryTo(context, CacheBudget.auxMaxBytes(mb))
+            }
+        }
     )
 
     private var currentPlayJob: Job? = null

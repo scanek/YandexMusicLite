@@ -309,8 +309,9 @@
     <string name="settings_reserve_estimate_1024">Примерно 200 треков, около 12 часов</string>
     <string name="settings_reserve_used">Заполнено %1$s из %2$s</string>
     <string name="settings_other_cache_used">Обложки и прочий кэш: %1$s</string>
+    <string name="settings_total_cache_breakdown">Треки: %1$s · Обложки и прочее: %2$s</string>
     <string name="settings_reserve_clear_title">Очистить кэш</string>
-    <string name="settings_reserve_note">Кэш наполняется, пока играет музыка, и расходует мобильный трафик. Скачанные треки он не занимает и не трогает.</string>
+    <string name="settings_reserve_note">Лимит общий для всего кэша: треков, обложек, текстов и HTTP-запросов. Скачанные треки он не занимает и не трогает.</string>
     <string name="search_filter_all">Все</string>
     <string name="search_filter_tracks">Треки</string>
     <string name="search_filter_artists">Исполнители</string>

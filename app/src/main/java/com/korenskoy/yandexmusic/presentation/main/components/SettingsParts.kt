@@ -357,16 +357,20 @@ internal fun RoadReserveRows(sizeMb: Int, onSizeChange: (Int) -> Unit, usedBytes
         )
         if (enabled) {
             val limitBytes = sizeMb * 1024L * 1024L
-            val fraction = (usedBytes.toFloat() / limitBytes).coerceIn(0f, 1f)
+            val totalUsedBytes = usedBytes + otherCacheBytes
+            val fraction = (totalUsedBytes.toFloat() / limitBytes).coerceIn(0f, 1f)
             Spacer(Modifier.height(10.dp))
             Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(if (palette.isDark) Color.Black.copy(alpha = 0.45f) else palette.wellMid)) {
                 Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(Brush.verticalGradient(listOf(if (palette.isDark) palette.paper else palette.textPrimary, palette.steelEdge))))
             }
             Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.settings_reserve_used, formatSize(usedBytes), labels[sizes.indexOf(sizeMb).coerceAtLeast(0)]), color = palette.textSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+            Text(stringResource(R.string.settings_reserve_used, formatSize(totalUsedBytes), labels[sizes.indexOf(sizeMb).coerceAtLeast(0)]), color = palette.textSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+            Spacer(Modifier.height(4.dp))
+            Text(stringResource(R.string.settings_total_cache_breakdown, formatSize(usedBytes), formatSize(otherCacheBytes)), color = palette.textTertiary, fontSize = 12.sp, lineHeight = 16.sp)
+        } else {
+            Spacer(Modifier.height(4.dp))
+            Text(stringResource(R.string.settings_other_cache_used, formatSize(otherCacheBytes)), color = palette.textTertiary, fontSize = 12.sp, lineHeight = 16.sp)
         }
-        Spacer(Modifier.height(4.dp))
-        Text(stringResource(R.string.settings_other_cache_used, formatSize(otherCacheBytes)), color = palette.textTertiary, fontSize = 12.sp, lineHeight = 16.sp)
     }
     if (enabled || otherCacheBytes > 0L || usedBytes > 0L) {
         SettingsRow(

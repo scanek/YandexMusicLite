@@ -1,6 +1,7 @@
 package com.korenskoy.yandexmusic.data.reserve
 
 import android.util.Log
+import com.korenskoy.yandexmusic.data.cache.CacheBudget
 import com.korenskoy.yandexmusic.data.dto.TrackDetailsDto
 import com.korenskoy.yandexmusic.data.network.TrackPreloadManager.ResolvedStream
 import kotlinx.coroutines.CoroutineScope
@@ -29,15 +30,18 @@ internal class ReserveKeeper(
     private val isDownloaded: (String) -> Boolean,
     private val fetchMore: suspend () -> Boolean,
     private val onStored: (TrackDetailsDto) -> Unit,
-    private val resolveTrack: (suspend (TrackDetailsDto) -> ResolvedStream?)? = null
+    private val resolveTrack: (suspend (TrackDetailsDto) -> ResolvedStream?)? = null,
+    private val otherCacheBytes: suspend () -> Long = { 0L },
+    private val onLimitChanged: suspend (Int) -> Unit = {}
 ) {
     private var filling: Job? = null
 
     fun start() {
         scope.launch {
             limitMb.distinctUntilChanged().collectLatest { mb ->
-                // A smaller limit applies strictly at once; only the next few tracks are spared first
-                if (mb <= 0) reserve.clear() else reserve.trimTo(mb.toBytes(), protectedIds())
+                // A smaller total limit trims auxiliary caches first, then road_reserve strictly to fit
+                onLimitChanged(mb)
+                if (mb <= 0) reserve.clear() else reserve.trimTo(effectiveReserveLimit(mb), protectedIds())
             }
         }
         scope.launch {
@@ -46,7 +50,7 @@ internal class ReserveKeeper(
                 .collectLatest { mb ->
                     if (mb > 0) {
                         filling?.cancel()
-                        filling = scope.launch { fill(mb.toBytes()) }
+                        filling = scope.launch { fill(mb) }
                     } else {
                         // Track changes flicker the playing state: a download in progress is worth keeping
                         delay(STOP_GRACE_MS)
@@ -56,10 +60,14 @@ internal class ReserveKeeper(
         }
     }
 
-    private suspend fun fill(limitBytes: Long) {
+    private suspend fun effectiveReserveLimit(limitMb: Int): Long =
+        CacheBudget.reserveLimitBytes(limitMb, otherCacheBytes(), reserve.onDrive)
+
+    private suspend fun fill(limitMb: Int) {
         val failed = mutableSetOf<String>()
         var askedForMore = false
         while (true) {
+            val limitBytes = effectiveReserveLimit(limitMb)
             val track = nextTrack(failed)
             if (track == null) {
                 if (!askedForMore && reserve.usedBytes.value + ReservePolicy.AVERAGE_TRACK_BYTES <= limitBytes) {
@@ -82,17 +90,18 @@ internal class ReserveKeeper(
             val stored = stream != null && reserve.store(
                 track = track,
                 stream = stream,
-                canAcceptSize = { expected -> reserve.canFit(limitBytes, expected, protectedIds()) },
+                canAcceptSize = { expected -> reserve.canFit(effectiveReserveLimit(limitMb), expected, protectedIds()) },
                 yieldTo = streamNeedsTheLine
             )
             if (stored) {
-                // A big track can run past the estimate; enforce the budget strictly
+                // Re-read after download so covers/http_cache added meanwhile are counted too
+                val postLimit = effectiveReserveLimit(limitMb)
                 val sizeAfter = reserve.entries.value[track.idString]?.sizeBytes ?: 0L
-                if (sizeAfter > limitBytes) {
+                if (sizeAfter > postLimit) {
                     reserve.remove(track.idString)
                     failed += track.idString
                 } else {
-                    reserve.trimTo(limitBytes, protectedIds())
+                    reserve.trimTo(postLimit, protectedIds())
                 }
                 if (reserve.has(track.idString)) onStored(track)
                 delay(BETWEEN_TRACKS_MS)

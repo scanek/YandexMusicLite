@@ -12,6 +12,7 @@ import com.korenskoy.yandexmusic.domain.model.ThemeScheduleType
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import android.content.Context
+import com.korenskoy.yandexmusic.data.cache.AppCacheCleaner
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -109,6 +110,7 @@ class SettingsRepositoryImpl @Inject constructor(
     }
 
     override suspend fun setRoadReserveMb(megabytes: Int) {
+        AppCacheCleaner.saveLimitMb(context, megabytes)
         context.dataStore.edit { prefs ->
             prefs[ROAD_RESERVE_MB_KEY] = megabytes
         }

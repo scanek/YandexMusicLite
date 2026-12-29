@@ -3,6 +3,8 @@ package com.korenskoy.yandexmusic.di
 import com.korenskoy.yandexmusic.data.network.YandexMusicApi
 import com.korenskoy.yandexmusic.data.network.YandexRadioApi
 import android.content.Context
+import com.korenskoy.yandexmusic.data.cache.AppCacheCleaner
+import com.korenskoy.yandexmusic.data.cache.CacheBudget
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import com.korenskoy.yandexmusic.BuildConfig
 import com.korenskoy.yandexmusic.data.network.AuthInterceptor
@@ -52,7 +54,7 @@ object NetworkModule {
             redactHeader("Cookie")
         }
 
-        val cacheSize = 20L * 1024 * 1024 // 20 MB
+        val cacheSize = CacheBudget.httpMaxBytes(AppCacheCleaner.savedLimitMb(context)).coerceAtLeast(64L * 1024L)
         val cache = Cache(File(context.cacheDir, "http_cache"), cacheSize)
 
         return OkHttpClient.Builder()

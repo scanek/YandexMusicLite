@@ -1,6 +1,8 @@
 package com.korenskoy.yandexmusic
 
 import android.os.StrictMode
+import com.korenskoy.yandexmusic.data.cache.AppCacheCleaner
+import com.korenskoy.yandexmusic.data.cache.CacheBudget
 import com.korenskoy.yandexmusic.data.crash.CrashLog
 import com.korenskoy.yandexmusic.data.player.BluetoothAutoplay
 import coil3.request.allowHardware
@@ -38,17 +40,19 @@ class YandexMusicApp : Application(), Configuration.Provider, SingletonImageLoad
     lateinit var deviceWake: com.korenskoy.yandexmusic.data.start.DeviceWake
 
     /**
-     * Covers: a quarter of the app's memory for decoded images and 50 MB on disk, so covers seen once come
+     * Covers: a quarter of the app's memory for decoded images and a proportional share of the total cache budget on disk, so covers seen once come
      * back without the network. The loader keeps its own HTTP client: the app's one adds the account token
      * to every request, and image hosts (radio logos come from third-party sites) must never get it.
      */
-    override fun newImageLoader(context: PlatformContext): ImageLoader =
-        ImageLoader.Builder(context)
+    override fun newImageLoader(context: PlatformContext): ImageLoader {
+        val coversMax = CacheBudget.coversMaxBytes(AppCacheCleaner.savedLimitMb(this))
+            .coerceAtLeast(MIN_COIL_DISK_CACHE_BYTES)
+        return ImageLoader.Builder(context)
             .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.25).build() }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("covers").toOkioPath())
-                    .maxSizeBytes(COVERS_CACHE_MAX_BYTES)
+                    .maxSizeBytes(coversMax)
                     .build()
             }
             .crossfade(COVER_CROSSFADE_MS)
@@ -57,6 +61,7 @@ class YandexMusicApp : Application(), Configuration.Provider, SingletonImageLoad
             // hardware bitmaps"). On Android 8+ the pixels sit in native memory either way.
             .allowHardware(false)
             .build()
+    }
 
     override fun onCreate() {
         // Before anything else, so a crash during start-up is recorded too
@@ -76,5 +81,5 @@ class YandexMusicApp : Application(), Configuration.Provider, SingletonImageLoad
 }
 
 /** Covers fade in over this long when they arrive (a cover from memory shows at once). */
-private const val COVERS_CACHE_MAX_BYTES = 50L * 1024 * 1024
+private const val MIN_COIL_DISK_CACHE_BYTES = 64L * 1024L
 private const val COVER_CROSSFADE_MS = 150
