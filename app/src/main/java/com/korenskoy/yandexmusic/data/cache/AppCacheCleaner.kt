@@ -2,6 +2,7 @@ package com.korenskoy.yandexmusic.data.cache
 
 import android.content.Context
 import android.util.Log
+import androidx.core.content.edit
 import coil3.SingletonImageLoader
 import com.korenskoy.yandexmusic.domain.repository.SettingsRepository
 import java.io.File
@@ -83,9 +84,7 @@ object AppCacheCleaner {
     /** Mirrors the chosen total cache limit so startup factories (Coil / OkHttp) can read it synchronously. */
     fun saveLimitMb(context: Context, limitMb: Int) {
         context.getSharedPreferences(BUDGET_PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_LIMIT_MB, limitMb.coerceAtLeast(0))
-            .apply()
+            .edit { putInt(KEY_LIMIT_MB, limitMb.coerceAtLeast(0)) }
     }
 
     fun savedLimitMb(context: Context, fallback: Int = SettingsRepository.DEFAULT_ROAD_RESERVE_MB): Int =
