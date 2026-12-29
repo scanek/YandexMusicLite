@@ -90,20 +90,11 @@ internal class ReserveKeeper(
             val stored = stream != null && reserve.store(
                 track = track,
                 stream = stream,
-                canAcceptSize = { expected -> reserve.canFit(effectiveReserveLimit(limitMb), expected, protectedIds()) },
+                canAcceptSize = { expected -> reserve.canFit(limitBytes, expected, protectedIds()) },
                 yieldTo = streamNeedsTheLine
             )
             if (stored) {
-                // Re-read after download so covers/http_cache added meanwhile are counted too
-                val postLimit = effectiveReserveLimit(limitMb)
-                val sizeAfter = reserve.entries.value[track.idString]?.sizeBytes ?: 0L
-                if (sizeAfter > postLimit) {
-                    reserve.remove(track.idString)
-                    failed += track.idString
-                } else {
-                    reserve.trimTo(postLimit, protectedIds())
-                }
-                if (reserve.has(track.idString)) onStored(track)
+                handleStoredTrack(track, limitMb, failed)
                 delay(BETWEEN_TRACKS_MS)
             } else {
                 Log.w(TAG, "No copy of ${track.idString} this time")
@@ -121,7 +112,18 @@ internal class ReserveKeeper(
 
     private fun protectedIds(): Set<String> = upcoming().take(PROTECTED_UPCOMING).mapTo(mutableSetOf()) { it.idString }
 
-    private fun Int.toBytes(): Long = this * 1024L * 1024L
+    private suspend fun handleStoredTrack(track: TrackDetailsDto, limitMb: Int, failed: MutableSet<String>) {
+        // Re-read after download so covers/http_cache added meanwhile are counted too
+        val postLimit = effectiveReserveLimit(limitMb)
+        val sizeAfter = reserve.entries.value[track.idString]?.sizeBytes ?: 0L
+        if (sizeAfter > postLimit) {
+            reserve.remove(track.idString)
+            failed += track.idString
+        } else {
+            reserve.trimTo(postLimit, protectedIds())
+        }
+        if (reserve.has(track.idString)) onStored(track)
+    }
 
     private companion object {
         const val TAG = "ReserveKeeper"
