@@ -76,20 +76,26 @@ class Phase2ACoreFeaturesTest {
         val snapshot = PlaybackSnapshot(
             userFolder = "u1",
             source = "LIBRARY",
-            queue = listOf(TrackDetailsDto(id = JsonPrimitive("10"), title = "A")),
+            queue = listOf(
+                TrackDetailsDto(id = JsonPrimitive("20"), title = "B"),
+                TrackDetailsDto(id = JsonPrimitive("10"), title = "A")
+            ),
             currentTrackId = "10",
             positionMs = 42_000L,
-            shuffled = true
+            shuffled = true,
+            originalOrderIds = listOf("10", "20")
         )
         val encoded = json.encodeToString(PlaybackSnapshot.serializer(), snapshot)
         val decoded = json.decodeFromString(PlaybackSnapshot.serializer(), encoded)
         assertTrue(decoded.shuffled)
+        assertEquals(listOf("10", "20"), decoded.originalOrderIds)
         assertEquals(42_000L, decoded.positionMs)
 
-        // Legacy 1.16.2 snapshot JSON without "shuffled" field must still decode with false default.
+        // Legacy 1.16.2 snapshot JSON without "shuffled" or "originalOrderIds" must still decode safely.
         val legacyJson = """{"userFolder":"u1","source":"LIBRARY","queue":[],"currentTrackId":"10","positionMs":5000}"""
         val decodedLegacy = json.decodeFromString(PlaybackSnapshot.serializer(), legacyJson)
         assertFalse(decodedLegacy.shuffled)
+        assertTrue(decodedLegacy.originalOrderIds.isEmpty())
     }
 
     @Test

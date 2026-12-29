@@ -960,7 +960,9 @@ class PlaybackController @Inject constructor(
         val currentId = _currentTrack.value?.idString ?: return
         val nextBefore = before.getOrNull(before.indexOfFirst { it.idString == currentId } + 1)
         val nextAfter = after.getOrNull(after.indexOfFirst { it.idString == currentId } + 1)
-        if (nextAfter != null && nextAfter.idString != nextBefore?.idString) prepareStandby(nextAfter)
+        if (nextAfter != null && nextAfter.idString != nextBefore?.idString && playerRepository.isPlaying.value) {
+            prepareStandby(nextAfter)
+        }
     }
 
     /** Dislike behaves like Yandex Music: the current track is skipped right away. */
@@ -974,6 +976,8 @@ class PlaybackController @Inject constructor(
         startRequestId++
         currentPlayJob?.cancel()
         radioNowPlayingJob?.cancel()
+        standbyJob?.cancel()
+        prepareStandbyResolveJob?.cancel()
         _isStarting.value = false
         playerRepository.stop()
         _currentTrack.value = null
@@ -2043,6 +2047,7 @@ class PlaybackController @Inject constructor(
     }
 
     private var standbyJob: Job? = null
+    private var prepareStandbyResolveJob: Job? = null
 
     /**
      * The next track is readied once the current one has [RESERVE_HEADROOM_MS] in hand and no track change runs:
@@ -2064,11 +2069,19 @@ class PlaybackController @Inject constructor(
         }
     }
 
+    private fun nextTrackAfterCurrentId(): String? {
+        val currentId = _currentTrack.value?.idString ?: return null
+        val queue = _currentPlaylist.value
+        val index = queue.indexOfFirst { it.idString == currentId }
+        return if (index >= 0) queue.getOrNull(index + 1)?.idString else null
+    }
+
     private fun prepareStandby(track: TrackDetailsDto) {
         // The output got stuck in this run: nothing is readied beside the playing track any more
         if (earlyStandbyOff) return
         if (track.isRadio) return
-        scope.launch {
+        prepareStandbyResolveJob?.cancel()
+        prepareStandbyResolveJob = scope.launch {
             val nextId = track.idString
             val url = when {
                 track.isLocal -> track.localUri ?: return@launch
@@ -2087,6 +2100,7 @@ class PlaybackController @Inject constructor(
                 RoadPlan.originFor(currentLink(), link.mayTryStream(), reserve.has(nextId)) == TrackOrigin.COPY -> copyUri(nextId) ?: return@launch
                 else -> return@launch
             }
+            if (nextTrackAfterCurrentId() != nextId) return@launch
             playerRepository.prepareNextTrack(nextId, url, track.title, track.artists.firstOrNull()?.name, coverUrlFor(track), track.albums.firstOrNull()?.title)
         }
     }
@@ -2244,15 +2258,23 @@ class PlaybackController @Inject constructor(
         val current = _currentTrack.value ?: return
         val queue = _currentPlaylist.value
         val index = queue.indexOfFirst { it.idString == current.idString }
+        val savedQueue = PlaybackQueue.snapshotWindow(queue, index).ifEmpty { listOf(current) }
+        val savedIds = savedQueue.mapTo(HashSet()) { it.idString }
+        val originalIds = if (_shuffled.value) {
+            orderBeforeShuffle?.map { it.idString }?.filter { it in savedIds }.orEmpty()
+        } else {
+            emptyList()
+        }
         stateStore.save(
             PlaybackSnapshot(
                 userFolder = activeUserFolder,
                 source = _currentSource.value.name,
-                queue = PlaybackQueue.snapshotWindow(queue, index).ifEmpty { listOf(current) },
+                queue = savedQueue,
                 currentTrackId = current.idString,
                 positionMs = progress.value,
                 waveSeed = _waveSeed.value.takeIf { _currentSource.value == PlaylistSource.VIBE },
-                shuffled = _shuffled.value
+                shuffled = _shuffled.value,
+                originalOrderIds = originalIds
             )
         )
     }
@@ -2288,8 +2310,22 @@ class PlaybackController @Inject constructor(
         } else {
             queue
         }
+        val restoredShuffled = snapshot.shuffled && PlaybackQueue.supportsRepeatAndShuffle(source, track.isRadio)
         _currentTrack.value = track
-        _shuffled.value = snapshot.shuffled && PlaybackQueue.supportsRepeatAndShuffle(source, track.isRadio)
+        _shuffled.value = restoredShuffled
+        orderBeforeShuffle = if (restoredShuffled) {
+            val byId = _currentPlaylist.value.associateBy { it.idString }
+            when {
+                snapshot.originalOrderIds.isNotEmpty() ->
+                    snapshot.originalOrderIds.mapNotNull { byId[it] }.takeIf { it.isNotEmpty() }
+                // Legacy snapshots saved before originalOrderIds existed: recover library order from cached likes.
+                source == PlaylistSource.LIBRARY ->
+                    cacheManager.loadLikedTracks(userFolder).mapNotNull { byId[it.idString] }.takeIf { it.isNotEmpty() }
+                else -> null
+            }
+        } else {
+            null
+        }
         restoredPositionMs.value = if (track.isRadio) 0L else snapshot.positionMs
     }
 
