@@ -144,7 +144,7 @@ class MediaLibraryTree @Inject constructor(
         return when {
             mediaId.isEmpty() && !searchQuery.isNullOrBlank() -> searchAction(searchQuery.trim())
             mediaId.isEmpty() || mediaId == WAVE_ID -> ({ playbackController.playMyVibe() })
-            mediaId == LIKED_ID -> if (liked.isEmpty()) null else ({ playbackController.playAllLikedTracks(shuffle = false) })
+            mediaId == LIKED_ID -> liked.firstOrNull()?.let { queueAction(it.idString, liked, liked) }
             mediaId == DOWNLOADED_ID -> {
                 val offline = downloaded()
                 if (offline.isNotEmpty()) {
