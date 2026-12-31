@@ -6,22 +6,9 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import com.korenskoy.yandexmusic.domain.model.AppStyle
 import com.korenskoy.yandexmusic.presentation.hifi.HiFiPalette
 import com.korenskoy.yandexmusic.presentation.hifi.LocalHiFiPalette
-
-// Monochrome Hi-Fi Material fallback schemes matching dark and light palettes
-private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFFE6EAF2),
-    secondary = Color(0xFFC9CED8),
-    tertiary = Color(0xFFB4BAC6),
-    background = HiFiGround,
-    surface = DarkSurface,
-    onPrimary = Color(0xFF11131A),
-    onSecondary = Color(0xFF11131A),
-    onTertiary = Color(0xFF11131A),
-    onBackground = LightText,
-    onSurface = LightText,
-)
 
 private val LightColorScheme = lightColorScheme(
     primary = Color(0xFF181B24),
@@ -39,10 +26,26 @@ private val LightColorScheme = lightColorScheme(
 @Composable
 fun YandexMusicTheme(
     darkTheme: Boolean = true,
+    appStyle: AppStyle = AppStyle.HIFI,
     content: @Composable () -> Unit
 ) {
-    val palette = if (darkTheme) HiFiPalette.Dark else HiFiPalette.Light
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val palette = HiFiPalette.forStyle(appStyle, darkTheme)
+    val colorScheme = if (darkTheme) {
+        darkColorScheme(
+            primary = palette.accent,
+            secondary = palette.steelEdge,
+            tertiary = palette.textSecondary,
+            background = palette.ground,
+            surface = palette.sheetFill,
+            onPrimary = Color(0xFF11131A),
+            onSecondary = Color(0xFF11131A),
+            onTertiary = Color(0xFF11131A),
+            onBackground = palette.textPrimary,
+            onSurface = palette.textPrimary
+        )
+    } else {
+        LightColorScheme
+    }
 
     CompositionLocalProvider(LocalHiFiPalette provides palette) {
         MaterialTheme(

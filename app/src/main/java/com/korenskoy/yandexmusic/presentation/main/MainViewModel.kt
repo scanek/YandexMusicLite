@@ -575,14 +575,22 @@ class MainViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, CarUnderCover.QUEUE)
     val carLayout: StateFlow<CarLayout> = settingsRepository.carLayout
         .stateIn(viewModelScope, SharingStarted.Eagerly, CarLayout.AUTO)
+    val carOnlyMode: StateFlow<Boolean> = settingsRepository.carOnlyMode
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val carCockpitReturnPadding: StateFlow<Boolean> = settingsRepository.carCockpitReturnPadding
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val animationMode: StateFlow<AnimationMode?> = settingsRepository.animationMode
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val miniOnWave: StateFlow<MiniOnWave> = settingsRepository.miniOnWave
         .stateIn(viewModelScope, SharingStarted.Eagerly, MiniOnWave.LANDSCAPE)
 
     /** The tab the app opens on; null until the setting has been read, so no other tab flashes first. */
-    val startTab: StateFlow<MainTab?> = combine(settingsRepository.startPage, settingsRepository.lastTab) { page, last ->
-        MainTab.startOf(page, last)
+    val startTab: StateFlow<MainTab?> = combine(
+        settingsRepository.startPage,
+        settingsRepository.lastTab,
+        settingsRepository.carOnlyMode
+    ) { page, last, carOnly ->
+        if (carOnly) MainTab.CAR else MainTab.startOf(page, last)
     }.take(1).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun rememberTab(tab: MainTab) {

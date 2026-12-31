@@ -16,6 +16,15 @@ enum class ThemeScheduleType {
     CUSTOM
 }
 
+/** Visual palette style (Hi-Fi default or GD Cockpit 0.4.3 dark themes), applied app-wide. */
+enum class AppStyle {
+    HIFI,
+    GRAPHITE,
+    COBALTO,
+    RED_STITCH,
+    NOIR
+}
+
 /** Pure resolver for active theme (daylight vs night) across UI and widgets. */
 object ThemePolicy {
     const val DEFAULT_LIGHT_MINUTES = 9 * 60

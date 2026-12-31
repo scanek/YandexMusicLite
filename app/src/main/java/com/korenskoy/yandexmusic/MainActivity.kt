@@ -64,6 +64,7 @@ import com.korenskoy.yandexmusic.data.player.AppPresence
 import com.korenskoy.yandexmusic.data.player.MediaLibraryTree
 import com.korenskoy.yandexmusic.data.player.MusicService
 // fork: no upstream integrity check
+import com.korenskoy.yandexmusic.domain.model.AppStyle
 import com.korenskoy.yandexmusic.domain.model.AppThemeMode
 import com.korenskoy.yandexmusic.domain.model.ThemePolicy
 import com.korenskoy.yandexmusic.domain.model.ThemeScheduleType
@@ -243,6 +244,7 @@ class MainActivity : ComponentActivity() {
         val uiScaleAuto by settingsRepository.uiScaleAuto.collectAsStateWithLifecycle(initialValue = SettingsRepository.DEFAULT_UI_SCALE_AUTO)
         val uiScaleManual by settingsRepository.uiScaleManual.collectAsStateWithLifecycle(initialValue = SettingsRepository.DEFAULT_UI_SCALE)
         val themeMode by settingsRepository.themeMode.collectAsStateWithLifecycle(initialValue = AppThemeMode.DARK)
+        val appStyle by settingsRepository.appStyle.collectAsStateWithLifecycle(initialValue = AppStyle.HIFI)
         val scheduleType by settingsRepository.themeScheduleType.collectAsStateWithLifecycle(initialValue = ThemeScheduleType.CUSTOM)
         val lightMinutes by settingsRepository.themeLightMinutes.collectAsStateWithLifecycle(initialValue = ThemePolicy.DEFAULT_LIGHT_MINUTES)
         val darkMinutes by settingsRepository.themeDarkMinutes.collectAsStateWithLifecycle(initialValue = ThemePolicy.DEFAULT_DARK_MINUTES)
@@ -326,7 +328,7 @@ class MainActivity : ComponentActivity() {
             LocalAppWindowSize provides usableDrawn,
             LocalFullscreenMode provides fullscreenMode
         ) {
-            YandexMusicTheme(darkTheme = darkTheme) {
+            YandexMusicTheme(darkTheme = darkTheme, appStyle = appStyle) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = HiFi.palette.ground

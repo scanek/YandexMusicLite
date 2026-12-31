@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Brightness6
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.SpaceBar
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Refresh
@@ -12,6 +15,7 @@ import com.korenskoy.yandexmusic.domain.repository.SettingsRepository
 import com.korenskoy.yandexmusic.presentation.hifi.GlassPillButton
 import com.korenskoy.yandexmusic.presentation.hifi.HiFiFilterPill
 // fork: no upstream integrity check
+import com.korenskoy.yandexmusic.domain.model.AppStyle
 import com.korenskoy.yandexmusic.domain.model.AppThemeMode
 import com.korenskoy.yandexmusic.domain.model.ThemePolicy
 import com.korenskoy.yandexmusic.domain.model.ThemeScheduleType
@@ -769,6 +773,8 @@ private fun ColumnScope.InterfacePage(state: SettingsUiState, actions: SettingsA
             Spacer(Modifier.heightIn(min = 10.dp))
             SettingsHint(stringResource(R.string.settings_steering_hint))
         }
+        SwitchRow(Icons.Rounded.DirectionsCar, stringResource(R.string.settings_car_only), stringResource(R.string.settings_car_only_hint), state.carOnlyMode, actions.onCarOnlyModeChange)
+        SwitchRow(Icons.Rounded.SpaceBar, stringResource(R.string.settings_car_cockpit_padding), stringResource(R.string.settings_car_cockpit_padding_hint), state.carCockpitReturnPadding, actions.onCarCockpitReturnPaddingChange)
         SwitchRow(Icons.Rounded.Schedule, stringResource(R.string.settings_car_clock), stringResource(R.string.settings_car_clock_hint), state.carClock, actions.onCarClockChange)
         SegmentedRow(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.settings_car_under)) {
             HiFiSegmented(
@@ -814,6 +820,7 @@ private fun ColumnScope.InterfacePage(state: SettingsUiState, actions: SettingsA
             actions.onFullscreenModeChange
         )
         ThemeAppearanceRow(state, actions)
+        AppStyleRow(state.appStyle, actions.onAppStyleChange)
         UiScaleRow(state.uiScaleAuto, actions.onUiScaleAutoChange, state.uiScaleManual, actions.onUiScaleManualChange)
         SafeZoneRow(state, actions)
         SegmentedRow(Icons.Rounded.Animation, stringResource(R.string.settings_animations)) {
@@ -1308,3 +1315,48 @@ internal fun resolveStorageHintKind(storage: StorageStatus, noPicker: Boolean): 
 
 /** The narrowest window that shows the sections of the settings beside the page. */
 private const val SETTINGS_TWO_PANES_DP = 700
+
+@Composable
+private fun AppStyleRow(selected: AppStyle, onSelect: (AppStyle) -> Unit) {
+    val palette = HiFi.palette
+    val items = listOf(
+        Triple(AppStyle.HIFI, R.string.settings_app_style_hifi, Color(0xFFE6EAF2)),
+        Triple(AppStyle.GRAPHITE, R.string.settings_app_style_graphite, Color(0xFFFFA02E)),
+        Triple(AppStyle.COBALTO, R.string.settings_app_style_cobalto, Color(0xFF59D2FF)),
+        Triple(AppStyle.RED_STITCH, R.string.settings_app_style_red_stitch, Color(0xFFD93B40)),
+        Triple(AppStyle.NOIR, R.string.settings_app_style_noir, Color(0xFFFF923E))
+    )
+    SegmentedRow(Icons.Rounded.Palette, stringResource(R.string.settings_app_style)) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items.forEach { (style, labelRes, swatch) ->
+                val active = style == selected
+                Row(
+                    modifier = Modifier
+                        .height(38.dp)
+                        .clip(CircleShape)
+                        .background(if (active) palette.anodizedLight else palette.pillFill)
+                        .border(1.dp, if (active) swatch else palette.glassBorder, CircleShape)
+                        .clickable { onSelect(style) }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(swatch))
+                    Text(
+                        text = stringResource(labelRes),
+                        color = if (active) palette.onMetal else palette.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.heightIn(min = 10.dp))
+        SettingsHint(stringResource(R.string.settings_app_style_hint))
+    }
+}

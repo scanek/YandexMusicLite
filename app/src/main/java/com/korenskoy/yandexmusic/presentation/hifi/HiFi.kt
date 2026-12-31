@@ -2,6 +2,7 @@ package com.korenskoy.yandexmusic.presentation.hifi
 
 import android.app.ActivityManager
 import android.content.Context
+import com.korenskoy.yandexmusic.domain.model.AppStyle
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
@@ -155,6 +156,152 @@ data class HiFiPalette(
             spectrumInactive = Color(0x3811141C),
             isDark = false
         )
+
+        /** GD Cockpit 0.4.3 "Graphite Night": dark carbon with warm amber accents. */
+        val Graphite = Dark.copy(
+            ground = Color(0xFF07080B),
+            accent = Color(0xFFFFA02E),
+            textPrimary = Color(0xFFF1F5F9),
+            textSecondary = Color(0xFFA0AEC0),
+            textTertiary = Color(0xFF64748B),
+            hairline = Color(0x2494A3B8),
+            glassFill = Color(0x16FFFFFF),
+            glassBorder = Color(0x2EFFFFFF),
+            barFill = Color(0xE6101319),
+            scrim = Color(0xE6050608),
+            sheetFill = Color(0xFF12151B),
+            cardFill = Color(0x14FFFFFF),
+            cardBorder = Color(0x24FFFFFF),
+            danger = Color(0xFFFF4D4D),
+            placeholder = Color(0xFF14171D),
+            onMetal = Color(0xFFF1F5F9),
+            anodizedLight = Color(0xFF252A34),
+            anodizedDark = Color(0xFF101319),
+            steelEdge = Color(0xFFFFA02E),
+            success = Color(0xFF4ADE80),
+            warning = Color(0xFFF59E0B),
+            wellCenter = Color(0xFF050608),
+            wellMid = Color(0xFF0C0E13),
+            wellOuter = Color(0xFF14171D),
+            pillFill = Color(0x1CFFFFFF),
+            dialogContainer = Color(0xFF101319),
+            dialogButtonFill = listOf(Color(0xFF252A34), Color(0xFF101319)),
+            spectrumActive = Color(0xFFFFA02E),
+            spectrumInactive = Color(0x26FFFFFF),
+            isDark = true
+        )
+
+        /** GD Cockpit 0.4.3 "Cobalto": deep cobalt glass with amber & cool cyan highlights. */
+        val Cobalto = Dark.copy(
+            ground = Color(0xFF0A1430),
+            accent = Color(0xFFFFB347),
+            textPrimary = Color(0xFFEAF1FF),
+            textSecondary = Color(0xFFA9B8D6),
+            textTertiary = Color(0xFF6C7DA0),
+            hairline = Color(0x2EA0BEFF),
+            glassFill = Color(0x1A96B4FF),
+            glassBorder = Color(0x38A0BEFF),
+            barFill = Color(0xDE0E1B3D),
+            scrim = Color(0xE6070F26),
+            sheetFill = Color(0xFF0E1B3D),
+            cardFill = Color(0x1F96B4FF),
+            cardBorder = Color(0x38A0BEFF),
+            danger = Color(0xFFFF4B3E),
+            placeholder = Color(0xFF13224A),
+            onMetal = Color(0xFFEAF1FF),
+            anodizedLight = Color(0xFF1E3266),
+            anodizedDark = Color(0xFF0E1A38),
+            steelEdge = Color(0xFF59D2FF),
+            success = Color(0xFF5BE39A),
+            warning = Color(0xFFFFB347),
+            wellCenter = Color(0xFF070F24),
+            wellMid = Color(0xFF0D1838),
+            wellOuter = Color(0xFF152552),
+            pillFill = Color(0x1F96B4FF),
+            dialogContainer = Color(0xFF0E1A38),
+            dialogButtonFill = listOf(Color(0xFF1E3266), Color(0xFF0E1A38)),
+            spectrumActive = Color(0xFFFFB347),
+            spectrumInactive = Color(0x2EA0BEFF),
+            isDark = true
+        )
+
+        /** GD Cockpit 0.4.3 "Changan ???????" (Red Stitch): matte graphite with crimson stitch accents. */
+        val RedStitch = Dark.copy(
+            ground = Color(0xFF0F1113),
+            accent = Color(0xFFD93B40),
+            textPrimary = Color(0xFFF6F7F8),
+            textSecondary = Color(0xFFB0B5BD),
+            textTertiary = Color(0xFF767D87),
+            hairline = Color(0x28D93B40),
+            glassFill = Color(0x14FFFFFF),
+            glassBorder = Color(0x38D93B40),
+            barFill = Color(0xEB15181C),
+            scrim = Color(0xE6090B0C),
+            sheetFill = Color(0xFF171A1E),
+            cardFill = Color(0x14FFFFFF),
+            cardBorder = Color(0x2EFFFFFF),
+            danger = Color(0xFFFF4D4D),
+            placeholder = Color(0xFF1B1F24),
+            onMetal = Color(0xFFF6F7F8),
+            anodizedLight = Color(0xFF331C1F),
+            anodizedDark = Color(0xFF181113),
+            steelEdge = Color(0xFFD93B40),
+            wellCenter = Color(0xFF0A0B0D),
+            wellMid = Color(0xFF121417),
+            wellOuter = Color(0xFF1B1F24),
+            pillFill = Color(0x1AFFFFFF),
+            dialogContainer = Color(0xFF14171B),
+            dialogButtonFill = listOf(Color(0xFF3A1E22), Color(0xFF1B1113)),
+            spectrumActive = Color(0xFFD93B40),
+            spectrumInactive = Color(0x26FFFFFF),
+            isDark = true
+        )
+
+        /** GD Cockpit 0.4.3 "?????? ????????" (Noir OLED): pure black with warm orange & blue edge accents. */
+        val Noir = Dark.copy(
+            ground = Color(0xFF000000),
+            accent = Color(0xFFFF923E),
+            textPrimary = Color(0xFFF7F3EC),
+            textSecondary = Color(0xFFABA69E),
+            textTertiary = Color(0xFF948F86),
+            hairline = Color(0x2EA0BEFF),
+            glassFill = Color(0xFF121317),
+            glassBorder = Color(0x47A0BEFF),
+            barFill = Color(0xF00A0B0E),
+            scrim = Color(0xEB000000),
+            sheetFill = Color(0xFF0A0B0E),
+            cardFill = Color(0xFF121317),
+            cardBorder = Color(0x38A0BEFF),
+            danger = Color(0xFFFF4B3E),
+            placeholder = Color(0xFF15161A),
+            onMetal = Color(0xFFF7F3EC),
+            anodizedLight = Color(0xFF282B33),
+            anodizedDark = Color(0xFF121317),
+            steelEdge = Color(0xFF4684FF),
+            success = Color(0xFF5BE39A),
+            warning = Color(0xFFF59E0B),
+            wellCenter = Color(0xFF000000),
+            wellMid = Color(0xFF0E0F13),
+            wellOuter = Color(0xFF1F2127),
+            pillFill = Color(0xFF1F2127),
+            dialogContainer = Color(0xFF0E0F13),
+            dialogButtonFill = listOf(Color(0xFF282B33), Color(0xFF121317)),
+            spectrumActive = Color(0xFFFF923E),
+            spectrumInactive = Color(0x2EA0BEFF),
+            isDark = true
+        )
+
+        /** Resolves the palette for [style]; light mode stays monochrome crisp for daylight legibility. */
+        fun forStyle(style: AppStyle, darkTheme: Boolean): HiFiPalette {
+            if (!darkTheme) return Light
+            return when (style) {
+                AppStyle.HIFI -> Dark
+                AppStyle.GRAPHITE -> Graphite
+                AppStyle.COBALTO -> Cobalto
+                AppStyle.RED_STITCH -> RedStitch
+                AppStyle.NOIR -> Noir
+            }
+        }
     }
 }
 

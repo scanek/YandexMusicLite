@@ -158,8 +158,12 @@ fun MainScreen(
     // The tab chosen in this session; before any choice, the one the settings open on
     var chosenTab by rememberSaveable { mutableStateOf<MainTab?>(null) }
     val startTab by viewModel.startTab.collectAsStateWithLifecycle()
-    val currentTab = chosenTab ?: startTab ?: MainTab.HOME
-    val tabKnown = chosenTab != null || startTab != null
+    val carOnlyMode by viewModel.carOnlyMode.collectAsStateWithLifecycle()
+    LaunchedEffect(carOnlyMode) {
+        if (carOnlyMode) chosenTab = MainTab.CAR
+    }
+    val currentTab = if (carOnlyMode) MainTab.CAR else (chosenTab ?: startTab ?: MainTab.HOME)
+    val tabKnown = carOnlyMode || chosenTab != null || startTab != null
     val currentTabState = androidx.compose.runtime.rememberUpdatedState(currentTab)
     LaunchedEffect(currentTab, tabKnown) { if (tabKnown) viewModel.rememberTab(currentTab) }
     LaunchedEffect(launch) { viewModel.applyStartMusic(launch) }
@@ -168,7 +172,9 @@ fun MainScreen(
     val swipeToClose by viewModel.swipeToCloseMiniPlayer.collectAsStateWithLifecycle()
     val animationMode by viewModel.animationMode.collectAsStateWithLifecycle()
     var isPlayerExpanded by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(carOnlyMode) { if (carOnlyMode) isPlayerExpanded = false }
     LaunchedEffect(tabSignal) {
+        if (carOnlyMode) return@LaunchedEffect
         tabSignal?.second?.let { route ->
             MainTab.forRoute(route)?.let { tab ->
                 chosenTab = tab
@@ -394,7 +400,9 @@ fun MainScreen(
                                 onOpenCrashLog = { showCrashLog = true },
                                 onAddAccount = onNavigateToAuth,
                                 playlistsVm = playlistsVm,
-                                onShare = { shareTrack = it }
+                                onShare = { shareTrack = it },
+                                searchVm = searchVm,
+                                catalogVm = catalogVm
                             )
                         }
                         }

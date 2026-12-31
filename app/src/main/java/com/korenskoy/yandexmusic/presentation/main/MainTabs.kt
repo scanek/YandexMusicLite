@@ -30,6 +30,7 @@ import com.korenskoy.yandexmusic.data.player.PlaylistSource
 import com.korenskoy.yandexmusic.domain.model.RadioCategory
 import com.korenskoy.yandexmusic.presentation.account.AccountViewModel
 import com.korenskoy.yandexmusic.presentation.car.CarScreen
+import com.korenskoy.yandexmusic.presentation.car.CarSearchPanel
 import com.korenskoy.yandexmusic.presentation.catalog.CatalogViewModel
 import com.korenskoy.yandexmusic.presentation.crash.CrashLogViewModel
 import com.korenskoy.yandexmusic.presentation.radio.RadioScreen
@@ -336,6 +337,8 @@ internal fun CarTab(
     onAddAccount: () -> Unit,
     playlistsVm: PlaylistsViewModel,
     onShare: ((TrackDetailsDto) -> Unit)? = null,
+    searchVm: SearchViewModel = hiltViewModel(),
+    catalogVm: CatalogViewModel = hiltViewModel(),
     settingsVm: SettingsViewModel = hiltViewModel()
 ) {
     // The same settings as on "Моя музыка"; closing them returns here, the music goes on
@@ -353,6 +356,13 @@ internal fun CarTab(
     val showClock by viewModel.carClock.collectAsStateWithLifecycle()
     val underCover by viewModel.carUnderCover.collectAsStateWithLifecycle()
     val carLayout by viewModel.carLayout.collectAsStateWithLifecycle()
+    val carOnlyMode by viewModel.carOnlyMode.collectAsStateWithLifecycle()
+    val cockpitReturnPadding by viewModel.carCockpitReturnPadding.collectAsStateWithLifecycle()
+    val searchQuery by searchVm.query.collectAsStateWithLifecycle()
+    val searchResults by searchVm.results.collectAsStateWithLifecycle()
+    val isSearching by searchVm.isSearching.collectAsStateWithLifecycle()
+    val searchFound by searchVm.found.collectAsStateWithLifecycle()
+    val searchHistory by searchVm.history.collectAsStateWithLifecycle()
     val waveTuning by viewModel.waveTuning.collectAsStateWithLifecycle()
     val waveSeed by viewModel.waveSeed.collectAsStateWithLifecycle()
     val skipExplicit by viewModel.skipExplicit.collectAsStateWithLifecycle()
@@ -373,8 +383,6 @@ internal fun CarTab(
     val carPlaylists = remember(ownPlaylists, quickAdd) {
         CarPlaylists(ownPlaylists, quickAdd, onOpen = playlistsVm::quickAddOpened, onAdd = playlistsVm::quickAdd, onCreate = playlistsVm::quickCreate)
     }
-    // Said in the car, played at once: no list to pick from while driving
-    val voice = rememberVoiceInput { phrase -> viewModel.playByVoice(phrase) }
     val track = now.track
     // What will really play next, by the player's own rule (explicit passed over, a playlist goes on from its start)
     val upcoming = remember(queue, now.trackId, now.source, skipExplicit, skipAi, aiMarks, track?.isRadio) {
@@ -428,8 +436,29 @@ internal fun CarTab(
         onOpenSettings = { showSettings = true },
         deviceMusic = deviceMusic,
         onPlayDevice = { key -> viewModel.playDevice(key) },
-        onVoiceSearch = voice,
-        onShareClick = onShare
+        onVoiceSearch = null,
+        onShareClick = onShare,
+        carOnlyMode = carOnlyMode,
+        cockpitReturnPadding = cockpitReturnPadding,
+        searchPanel = { u, panelModifier, onClose ->
+            CarSearchPanel(
+                u = u,
+                query = searchQuery,
+                isSearching = isSearching,
+                tracks = searchResults,
+                artists = searchFound.artists,
+                albums = searchFound.albums,
+                history = searchHistory,
+                onQueryChange = searchVm::onQueryChange,
+                onSubmit = searchVm::rememberQuery,
+                onTrackClick = { tr, list -> viewModel.playTrack(tr.idString, list, PlaylistSource.SEARCH) },
+                onArtistClick = { ar -> ar.idString?.let { id -> catalogVm.openArtist(id, ar.name.orEmpty()) } },
+                onAlbumClick = { al -> al.idString?.let { id -> catalogVm.openAlbum(id, al.title.orEmpty()) } },
+                onClearHistory = searchVm::clearHistory,
+                onClose = onClose,
+                modifier = panelModifier
+            )
+        }
     )
 }
 
@@ -501,6 +530,9 @@ internal fun settingsHost(
             onCarUnderCoverChange = settingsVm::setCarUnderCover,
             onMiniOnWaveChange = settingsVm::setMiniOnWave,
             onCarLayoutChange = settingsVm::setCarLayout,
+            onCarOnlyModeChange = settingsVm::setCarOnlyMode,
+            onCarCockpitReturnPaddingChange = settingsVm::setCarCockpitReturnPadding,
+            onAppStyleChange = settingsVm::setAppStyle,
             onStoragePlaceChange = settingsVm::setStoragePlace,
             onUsbFolderChosen = settingsVm::useUsbFolder,
             onDriveChosen = settingsVm::useDrive,

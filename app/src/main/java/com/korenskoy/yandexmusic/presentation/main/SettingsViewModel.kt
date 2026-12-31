@@ -36,6 +36,7 @@ import com.korenskoy.yandexmusic.data.player.PlaybackController
 import com.korenskoy.yandexmusic.data.player.SoundMode
 import com.korenskoy.yandexmusic.data.reserve.RoadReserve
 import com.korenskoy.yandexmusic.domain.model.AnimationMode
+import com.korenskoy.yandexmusic.domain.model.AppStyle
 import com.korenskoy.yandexmusic.domain.model.AppThemeMode
 import com.korenskoy.yandexmusic.domain.model.StartMusic
 import com.korenskoy.yandexmusic.domain.model.StartPage
@@ -105,6 +106,8 @@ class SettingsViewModel @Inject constructor(
         val under: CarUnderCover = CarUnderCover.QUEUE,
         val mini: MiniOnWave = MiniOnWave.LANDSCAPE,
         val carLayout: CarLayout = CarLayout.AUTO,
+        val carOnlyMode: Boolean = false,
+        val carCockpitReturnPadding: Boolean = false,
         val safeInsets: SafeInsets = SafeInsets()
     )
     private data class ThemePref(
@@ -112,7 +115,8 @@ class SettingsViewModel @Inject constructor(
         val scheduleType: ThemeScheduleType = ThemeScheduleType.CUSTOM,
         val lightMinutes: Int = ThemePolicy.DEFAULT_LIGHT_MINUTES,
         val darkMinutes: Int = ThemePolicy.DEFAULT_DARK_MINUTES,
-        val fullscreen: Boolean = false
+        val fullscreen: Boolean = false,
+        val appStyle: AppStyle = AppStyle.HIFI
     )
     private data class Scale(
         val auto: Boolean,
@@ -166,18 +170,19 @@ class SettingsViewModel @Inject constructor(
         combine(settings.startPage, settings.expandPlayerOnPlay, settings.swipeToCloseMiniPlayer, settings.steeringWheelOnLeft, settings.carClock, ::Look),
         settings.carUnderCover,
         settings.miniOnWave,
-        settings.carLayout,
+        combine(settings.carLayout, settings.carOnlyMode, settings.carCockpitReturnPadding, ::Triple),
         safeInsetsFlow
-    ) { look, under, mini, carLayout, safe -> look.copy(under = under, mini = mini, carLayout = carLayout, safeInsets = safe) }
+    ) { look, under, mini, (carLayout, carOnly, cockpitPad), safe ->
+        look.copy(under = under, mini = mini, carLayout = carLayout, carOnlyMode = carOnly, carCockpitReturnPadding = cockpitPad, safeInsets = safe)
+    }
 
     private val themePref: Flow<ThemePref> = combine(
-        settings.themeMode,
-        settings.themeScheduleType,
-        settings.themeLightMinutes,
-        settings.themeDarkMinutes,
+        combine(settings.themeMode, settings.themeScheduleType, settings.themeLightMinutes, settings.themeDarkMinutes) { m, st, lm, dm ->
+            ThemePref(mode = m, scheduleType = st, lightMinutes = lm, darkMinutes = dm)
+        },
         settings.fullscreenMode,
-        ::ThemePref
-    )
+        settings.appStyle
+    ) { base, fullscreen, appStyle -> base.copy(fullscreen = fullscreen, appStyle = appStyle) }
 
     private val scale: Flow<Scale> = combine(
         settings.uiScaleAuto,
@@ -228,6 +233,8 @@ class SettingsViewModel @Inject constructor(
             carUnderCover = l.under,
             miniOnWave = l.mini,
             carLayout = l.carLayout,
+            carOnlyMode = l.carOnlyMode,
+            carCockpitReturnPadding = l.carCockpitReturnPadding,
             uiScaleAuto = sc.auto,
             uiScaleManual = sc.manual,
             animationMode = sc.animations,
@@ -237,6 +244,7 @@ class SettingsViewModel @Inject constructor(
             themeLightMinutes = sc.theme.lightMinutes,
             themeDarkMinutes = sc.theme.darkMinutes,
             fullscreenMode = sc.theme.fullscreen,
+            appStyle = sc.theme.appStyle,
             pauseOnHeadUnitSleep = s.pauseOnHuSleep,
             censorBypassEnabled = s.censorEnabled,
             censorBypassTrackCount = s.censorTrackCount,
@@ -416,6 +424,9 @@ class SettingsViewModel @Inject constructor(
     fun setCarUnderCover(value: CarUnderCover) = save { setCarUnderCover(value) }
     fun setMiniOnWave(value: MiniOnWave) = save { setMiniOnWave(value) }
     fun setCarLayout(value: CarLayout) = save { setCarLayout(value) }
+    fun setCarOnlyMode(enabled: Boolean) = save { setCarOnlyMode(enabled) }
+    fun setCarCockpitReturnPadding(enabled: Boolean) = save { setCarCockpitReturnPadding(enabled) }
+    fun setAppStyle(value: AppStyle) = save { setAppStyle(value) }
     fun setUiScaleAuto(enabled: Boolean) = save { setUiScaleAuto(enabled) }
     fun setUiScaleManual(scale: Float) = save { setUiScaleManual(scale) }
     fun setAnimationMode(value: AnimationMode) = save { setAnimationMode(value) }

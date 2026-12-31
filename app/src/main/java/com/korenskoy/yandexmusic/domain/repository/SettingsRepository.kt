@@ -6,6 +6,7 @@ import com.korenskoy.yandexmusic.domain.model.CarUnderCover
 import com.korenskoy.yandexmusic.domain.model.StartPage
 import com.korenskoy.yandexmusic.domain.model.StartMusic
 import com.korenskoy.yandexmusic.domain.model.AnimationMode
+import com.korenskoy.yandexmusic.domain.model.AppStyle
 import com.korenskoy.yandexmusic.domain.model.AppThemeMode
 import com.korenskoy.yandexmusic.domain.model.ThemePolicy
 import com.korenskoy.yandexmusic.domain.model.ThemeScheduleType
@@ -76,6 +77,18 @@ interface SettingsRepository {
     /** «В авто» lying on a wide head unit: three columns, two, or by the room. */
     val carLayout: Flow<CarLayout>
     suspend fun setCarLayout(value: CarLayout)
+
+    /** Keep the app locked in the car screen until switched off in Settings. */
+    val carOnlyMode: Flow<Boolean>
+    suspend fun setCarOnlyMode(enabled: Boolean)
+
+    /** Extra bottom-left clearance so GD Cockpit's floating return button (x=12, y=616) does not overlap controls. */
+    val carCockpitReturnPadding: Flow<Boolean>
+    suspend fun setCarCockpitReturnPadding(enabled: Boolean)
+
+    /** Visual style palette (Hi-Fi default or GD Cockpit 0.4.3 dark themes). */
+    val appStyle: Flow<AppStyle>
+    suspend fun setAppStyle(value: AppStyle)
 
     val animationMode: Flow<AnimationMode>
     suspend fun setAnimationMode(value: AnimationMode)

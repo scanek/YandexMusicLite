@@ -10,6 +10,7 @@ import com.korenskoy.yandexmusic.domain.model.CarUnderCover
 import com.korenskoy.yandexmusic.data.download.StorageStatus
 import androidx.compose.runtime.Immutable
 import com.korenskoy.yandexmusic.domain.model.AnimationMode
+import com.korenskoy.yandexmusic.domain.model.AppStyle
 import com.korenskoy.yandexmusic.domain.model.AppThemeMode
 import com.korenskoy.yandexmusic.domain.model.StartMusic
 import com.korenskoy.yandexmusic.domain.model.StartPage
@@ -74,6 +75,9 @@ data class SettingsUiState(
     val carUnderCover: CarUnderCover = CarUnderCover.QUEUE,
     val miniOnWave: MiniOnWave = MiniOnWave.LANDSCAPE,
     val carLayout: CarLayout = CarLayout.AUTO,
+    val carOnlyMode: Boolean = false,
+    val carCockpitReturnPadding: Boolean = false,
+    val appStyle: AppStyle = AppStyle.HIFI,
     val uiScaleAuto: Boolean = true,
     val uiScaleManual: Float = 1f,
     val animationMode: AnimationMode = AnimationMode.AUTO,
@@ -133,6 +137,9 @@ data class SettingsActions(
     val onCarUnderCoverChange: (CarUnderCover) -> Unit = {},
     val onMiniOnWaveChange: (MiniOnWave) -> Unit = {},
     val onCarLayoutChange: (CarLayout) -> Unit = {},
+    val onCarOnlyModeChange: (Boolean) -> Unit = {},
+    val onCarCockpitReturnPaddingChange: (Boolean) -> Unit = {},
+    val onAppStyleChange: (AppStyle) -> Unit = {},
     val onStoragePlaceChange: (TrackDownloadManager.Place) -> Unit = {},
     val onUsbFolderChosen: (Uri) -> Unit = {},
     /** A removable drive's folder the app writes to by itself (found, or a typed path that passed). */

@@ -6,6 +6,7 @@ import com.korenskoy.yandexmusic.domain.model.CarUnderCover
 import com.korenskoy.yandexmusic.domain.model.StartPage
 import com.korenskoy.yandexmusic.domain.model.StartMusic
 import com.korenskoy.yandexmusic.domain.model.AnimationMode
+import com.korenskoy.yandexmusic.domain.model.AppStyle
 import com.korenskoy.yandexmusic.domain.model.AppThemeMode
 import com.korenskoy.yandexmusic.domain.model.ThemePolicy
 import com.korenskoy.yandexmusic.domain.model.ThemeScheduleType
@@ -166,6 +167,18 @@ class SettingsRepositoryImpl @Inject constructor(
     private val carLayoutPref = choice("car_layout", CarLayout.AUTO)
     override val carLayout = carLayoutPref.first
     override suspend fun setCarLayout(value: CarLayout) = carLayoutPref.second(value)
+
+    private val carOnlyModePref = bool("car_only_mode", false)
+    override val carOnlyMode = carOnlyModePref.first
+    override suspend fun setCarOnlyMode(enabled: Boolean) = carOnlyModePref.second(enabled)
+
+    private val carCockpitReturnPaddingPref = bool("car_cockpit_return_padding", false)
+    override val carCockpitReturnPadding = carCockpitReturnPaddingPref.first
+    override suspend fun setCarCockpitReturnPadding(enabled: Boolean) = carCockpitReturnPaddingPref.second(enabled)
+
+    private val appStylePref = choice("app_style", AppStyle.HIFI)
+    override val appStyle = appStylePref.first
+    override suspend fun setAppStyle(value: AppStyle) = appStylePref.second(value)
 
     private val animationPref = choice("animation_mode", AnimationMode.AUTO)
     override val animationMode = animationPref.first
