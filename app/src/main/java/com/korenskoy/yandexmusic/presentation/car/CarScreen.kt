@@ -260,7 +260,7 @@ fun CarScreen(
     /** Reserve bottom-left clearance for GD Cockpit's floating return button (x=12, y=616). */
     cockpitReturnPadding: Boolean = false,
     /** Optional in-car search overlay drawn over the cover / content area. */
-    searchPanel: (@Composable (u: Scale, modifier: Modifier, onClose: () -> Unit) -> Unit)? = null
+    searchPanel: (@Composable (scaleFactor: Float, modifier: Modifier, onClose: () -> Unit) -> Unit)? = null
 ) {
     val palette = HiFi.palette
     var tuneOpen by rememberSaveable { mutableStateOf(initialTuneOpen) }
@@ -641,7 +641,7 @@ fun CarScreen(
             panelOpen = queueOpen || downloadsOpen || stationsOpen || playlistsOpen || searchOpen
         ); if (searchOpen && searchPanel != null) {
             searchPanel(
-                u,
+                u.factor,
                 Modifier
                     .align(Alignment.Center)
                     .fillMaxWidth(0.88f)
@@ -822,7 +822,7 @@ fun CarScreen(
                     searchOpen && lying && searchPanel != null -> {
                         val searchWidth = androidx.compose.ui.unit.min(maxWidth * 0.56f, u(640f)).coerceAtLeast(lyingPanelWidth)
                         searchPanel(
-                            u,
+                            u.factor,
                             Modifier
                                 .align(if (steeringWheelOnLeft) Alignment.TopEnd else Alignment.TopStart)
                                 .padding(top = u(8f))
@@ -870,7 +870,7 @@ fun CarScreen(
                                 6 -> if (playlists != null && currentTrack != null) {
                                     CarPlaylistsPanel(u, playlists, currentTrack, Modifier.fillMaxWidth().then(panelSize(470f)), onClose = { playlistsOpen = false })
                                 }
-                                7 -> searchPanel?.invoke(u, Modifier.fillMaxWidth().then(panelSize(470f))) { searchOpen = false }
+                                7 -> searchPanel?.invoke(u.factor, Modifier.fillMaxWidth().then(panelSize(470f))) { searchOpen = false }
                                 else -> {
                                     // The grown controls take their height from the cover; removing row 2 freed height for a richer cover
                                     val grownBy = carStandingGaugeExtra(usableWidth.value / u.factor, controlsGrow)

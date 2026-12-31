@@ -31,6 +31,7 @@ import com.korenskoy.yandexmusic.domain.model.RadioCategory
 import com.korenskoy.yandexmusic.presentation.account.AccountViewModel
 import com.korenskoy.yandexmusic.presentation.car.CarScreen
 import com.korenskoy.yandexmusic.presentation.car.CarSearchPanel
+import com.korenskoy.yandexmusic.presentation.car.Scale
 import com.korenskoy.yandexmusic.presentation.catalog.CatalogViewModel
 import com.korenskoy.yandexmusic.presentation.crash.CrashLogViewModel
 import com.korenskoy.yandexmusic.presentation.radio.RadioScreen
@@ -440,9 +441,9 @@ internal fun CarTab(
         onShareClick = onShare,
         carOnlyMode = carOnlyMode,
         cockpitReturnPadding = cockpitReturnPadding,
-        searchPanel = { u, panelModifier, onClose ->
+        searchPanel = { scaleFactor, panelModifier, onClose ->
             CarSearchPanel(
-                u = u,
+                u = Scale(scaleFactor),
                 query = searchQuery,
                 isSearching = isSearching,
                 tracks = searchResults,

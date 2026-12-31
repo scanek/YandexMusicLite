@@ -211,7 +211,8 @@ internal fun CarSearchPanel(
                         )
                     }
                 }
-                if (!isSearching && tracks.isEmpty() && artists.isEmpty() && albums.isEmpty()) {
+                val hasResults = tracks.isNotEmpty() || artists.isNotEmpty() || albums.isNotEmpty()
+                if (!isSearching && !hasResults) {
                     item {
                         Text(
                             stringResource(R.string.car_search_empty),
