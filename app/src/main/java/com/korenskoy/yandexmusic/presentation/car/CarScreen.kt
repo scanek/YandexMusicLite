@@ -947,6 +947,7 @@ fun CarScreen(
             } else {
                 Alignment.TopCenter
             }
+            val lyingSearchMaxWidth = androidx.compose.ui.unit.min(maxWidth * 0.62f, u(680f)).coerceAtLeast(u(360f))
             Box(
                 Modifier
                     .fillMaxSize()
@@ -960,7 +961,7 @@ fun CarScreen(
                 val overlayModifier = when {
                     strip -> Modifier.fillMaxWidth(0.88f).fillMaxHeight(0.94f)
                     lyingShape -> Modifier
-                        .widthIn(max = androidx.compose.ui.unit.min(maxWidth * 0.62f, u(680f)).coerceAtLeast(u(360f)))
+                        .widthIn(max = lyingSearchMaxWidth)
                         .fillMaxWidth()
                         .fillMaxHeight(0.94f)
                     else -> Modifier.widthIn(max = u(640f)).fillMaxWidth().fillMaxHeight(0.92f)
