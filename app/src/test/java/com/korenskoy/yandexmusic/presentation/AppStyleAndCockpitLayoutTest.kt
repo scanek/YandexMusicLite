@@ -1,12 +1,15 @@
 package com.korenskoy.yandexmusic.presentation
 
 import androidx.compose.ui.unit.dp
+import com.korenskoy.yandexmusic.data.player.PlaylistSource
 import com.korenskoy.yandexmusic.domain.model.AppStyle
 import com.korenskoy.yandexmusic.domain.model.CarLayout
+import com.korenskoy.yandexmusic.presentation.car.CarSource
 import com.korenskoy.yandexmusic.presentation.car.CarWide
 import com.korenskoy.yandexmusic.presentation.car.carDriverWidth
 import com.korenskoy.yandexmusic.presentation.car.carLyingShape
 import com.korenskoy.yandexmusic.presentation.car.carScaleOf
+import com.korenskoy.yandexmusic.presentation.car.carSourceOf
 import com.korenskoy.yandexmusic.presentation.hifi.HiFi
 import com.korenskoy.yandexmusic.presentation.hifi.HiFiPalette
 import org.junit.Assert.assertEquals
@@ -67,5 +70,11 @@ class AppStyleAndCockpitLayoutTest {
             val scale = carScaleOf(w.dp, h.dp, isLandscape = false)
             assertTrue("${w}x${h} scale must stay usable: $scale", scale >= 0.70f)
         }
+    }
+
+    @Test
+    fun carSourceIncludesPlaylistsAndKeepsHitsMapping() {
+        assertTrue("CarSource must include PLAYLISTS for the dock tile", CarSource.entries.contains(CarSource.PLAYLISTS))
+        assertEquals("Trends keeps mapping to HITS for backward compatibility", CarSource.HITS, carSourceOf(PlaylistSource.TRENDS, isRadio = false))
     }
 }

@@ -714,6 +714,8 @@
     <string name="car_playlist_note_failed">Не удалось добавить в «%1$s»</string>
     <string name="car_playlist_note_create_offline">Плейлист «%1$s» можно создать, когда появится связь</string>
     <string name="car_playlists_none">Своих плейлистов пока нет — создайте первый</string>
+    <string name="car_playlist_empty">В плейлисте «%1$s» нет треков</string>
+    <string name="car_playlists_empty_hint">Плейлистов пока нет — создайте или сохраните их в Яндекс Музыке</string>
     <string name="auth_code_strip_title">Не получается войти здесь?</string>
     <string name="auth_code_strip_reset">Похоже, страница входа сбросилась. Войдите по коду</string>
     <string name="auth_code_strip_hint">Код на экране, подтверждение — на телефоне в ya.ru/device</string>

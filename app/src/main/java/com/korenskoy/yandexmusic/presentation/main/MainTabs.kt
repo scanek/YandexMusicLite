@@ -30,6 +30,7 @@ import com.korenskoy.yandexmusic.data.player.PlaylistSource
 import com.korenskoy.yandexmusic.domain.model.RadioCategory
 import com.korenskoy.yandexmusic.presentation.account.AccountViewModel
 import com.korenskoy.yandexmusic.presentation.car.CarScreen
+import com.korenskoy.yandexmusic.presentation.car.CarPlaylistPickerPanel
 import com.korenskoy.yandexmusic.presentation.car.CarSearchPanel
 import com.korenskoy.yandexmusic.presentation.car.Scale
 import com.korenskoy.yandexmusic.presentation.catalog.CatalogViewModel
@@ -380,6 +381,9 @@ internal fun CarTab(
     }
     // «В плейлист»: the user's own playlists, a tap adds the track on screen
     val ownPlaylists by playlistsVm.playlists.collectAsStateWithLifecycle()
+    val savedPlaylists by playlistsVm.saved.collectAsStateWithLifecycle()
+    val playlistsLoading by playlistsVm.carLoading.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { playlistsVm.loadForCarPicker() }
     val quickAdd by playlistsVm.quickAdd.collectAsStateWithLifecycle()
     val carPlaylists = remember(ownPlaylists, quickAdd) {
         CarPlaylists(ownPlaylists, quickAdd, onOpen = playlistsVm::quickAddOpened, onAdd = playlistsVm::quickAdd, onCreate = playlistsVm::quickCreate)
@@ -441,6 +445,18 @@ internal fun CarTab(
         onShareClick = onShare,
         carOnlyMode = carOnlyMode,
         cockpitReturnPadding = cockpitReturnPadding,
+        playlistPickerPanel = { scaleFactor, panelModifier, onClose ->
+            CarPlaylistPickerPanel(
+                u = Scale(scaleFactor),
+                ownPlaylists = ownPlaylists,
+                savedPlaylists = savedPlaylists,
+                isLoading = playlistsLoading,
+                onPlay = playlistsVm::playPlaylist,
+                onRefresh = { playlistsVm.loadForCarPicker(forceRefresh = true) },
+                onClose = onClose,
+                modifier = panelModifier
+            )
+        },
         searchPanel = { scaleFactor, panelModifier, onClose ->
             CarSearchPanel(
                 u = Scale(scaleFactor),

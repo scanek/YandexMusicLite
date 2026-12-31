@@ -75,7 +75,7 @@ data class SettingsUiState(
     val carUnderCover: CarUnderCover = CarUnderCover.QUEUE,
     val miniOnWave: MiniOnWave = MiniOnWave.LANDSCAPE,
     val carLayout: CarLayout = CarLayout.AUTO,
-    val carOnlyMode: Boolean = false,
+    val carOnlyMode: Boolean = true,
     val carCockpitReturnPadding: Boolean = false,
     val appStyle: AppStyle = AppStyle.HIFI,
     val uiScaleAuto: Boolean = true,

@@ -106,7 +106,7 @@ class SettingsViewModel @Inject constructor(
         val under: CarUnderCover = CarUnderCover.QUEUE,
         val mini: MiniOnWave = MiniOnWave.LANDSCAPE,
         val carLayout: CarLayout = CarLayout.AUTO,
-        val carOnlyMode: Boolean = false,
+        val carOnlyMode: Boolean = true,
         val carCockpitReturnPadding: Boolean = false,
         val safeInsets: SafeInsets = SafeInsets()
     )

@@ -168,7 +168,7 @@ class SettingsRepositoryImpl @Inject constructor(
     override val carLayout = carLayoutPref.first
     override suspend fun setCarLayout(value: CarLayout) = carLayoutPref.second(value)
 
-    private val carOnlyModePref = bool("car_only_mode", false)
+    private val carOnlyModePref = bool("car_only_mode", true)
     override val carOnlyMode = carOnlyModePref.first
     override suspend fun setCarOnlyMode(enabled: Boolean) = carOnlyModePref.second(enabled)
 

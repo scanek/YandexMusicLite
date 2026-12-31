@@ -65,6 +65,48 @@ class PlaylistsViewModel @Inject constructor(
     private val _opened = MutableStateFlow<OpenedPlaylist?>(null)
     val opened: StateFlow<OpenedPlaylist?> = _opened.asStateFlow()
     private var openJob: Job? = null
+    private var quickPlayJob: Job? = null
+    private val _carLoading = MutableStateFlow(false)
+    val carLoading: StateFlow<Boolean> = _carLoading.asStateFlow()
+
+    /** Ensures cached playlists are loaded for the car picker, refreshing when empty or requested. */
+    fun loadForCarPicker(forceRefresh: Boolean = false) {
+        viewModelScope.launch {
+            repository.loadCached()
+            val empty = repository.playlists.value.isEmpty() && repository.saved.value.isEmpty()
+            if (forceRefresh || empty) {
+                _carLoading.value = true
+                try {
+                    repository.refresh()
+                } finally {
+                    _carLoading.value = false
+                }
+            }
+        }
+    }
+
+    /** Loads [playlist] tracks and starts playback immediately without leaving the car screen. */
+    fun playPlaylist(playlist: UserPlaylistDto) {
+        quickPlayJob?.cancel()
+        quickPlayJob = viewModelScope.launch {
+            val title = playlist.title.orEmpty()
+            try {
+                val tracks = repository.tracks(playlist)
+                val first = tracks.firstOrNull()
+                if (first == null) {
+                    _messages.tryEmit(context.getString(R.string.car_playlist_empty, title))
+                    return@launch
+                }
+                playRequests.userStarted()
+                playbackController.playTrack(first.idString, tracks, PlaylistSource.LIBRARY)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Car playlist play failed", e)
+                _messages.tryEmit(context.getString(R.string.playlist_load_failed))
+            }
+        }
+    }
 
     init {
         // What was added to playlists without a connection goes out as soon as there is one

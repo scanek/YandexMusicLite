@@ -576,7 +576,7 @@ class MainViewModel @Inject constructor(
     val carLayout: StateFlow<CarLayout> = settingsRepository.carLayout
         .stateIn(viewModelScope, SharingStarted.Eagerly, CarLayout.AUTO)
     val carOnlyMode: StateFlow<Boolean> = settingsRepository.carOnlyMode
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val carCockpitReturnPadding: StateFlow<Boolean> = settingsRepository.carCockpitReturnPadding
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val animationMode: StateFlow<AnimationMode?> = settingsRepository.animationMode

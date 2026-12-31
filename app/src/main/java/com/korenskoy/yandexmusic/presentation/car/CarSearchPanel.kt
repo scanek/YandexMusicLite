@@ -37,6 +37,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
@@ -82,6 +84,7 @@ internal fun CarSearchPanel(
 ) {
     val palette = HiFi.palette
     val focusManager = LocalFocusManager.current
+    val focusRequester = remember { FocusRequester() }
     val shape = RoundedCornerShape(u(30f))
     Column(
         modifier
@@ -101,6 +104,9 @@ internal fun CarSearchPanel(
                     .weight(1f)
                     .height(u(60f))
                     .hifiRecessed(u(30f))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        focusRequester.requestFocus()
+                    }
                     .padding(horizontal = u(18f)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(u(12f))
@@ -127,7 +133,7 @@ internal fun CarSearchPanel(
                             onSubmit()
                             focusManager.clearFocus()
                         }),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
                     )
                 }
                 if (isSearching) {
